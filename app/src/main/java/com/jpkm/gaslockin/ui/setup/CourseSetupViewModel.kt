@@ -191,7 +191,7 @@ class CourseSetupViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     val db = AppDatabase.getInstance(appContext)
-                    val repository = CourseRepository(appContext, db.courseDao())
+                    val repository = CourseRepository(appContext, db.courseDao(), db.unitDao())
                     return CourseSetupViewModel(repository) as T
                 }
             }

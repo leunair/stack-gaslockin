@@ -1,0 +1,188 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Firebase Edition: Cloud Firestore Standard edition
+// Auth Model: Anonymous Firebase Authentication (strict owner-only access via {uid})
+//
+// Collection: users/{uid}/courses
+// Document ID: {courseId} (app currently uses "course_1", single course per user)
+// Fields:
+//   - title: string (required, non-empty, size <= 200) - course title
+//   - examDateUtcMillis: int/number (required, >= 0) - UTC midnight millis for exam date
+//   - updatedAtMillis: int/number (required, >= 0) - last update epoch millis
+//   - materialNames: list (required, size <= 50; each item string, size <= 300) - attached material display names
+//   - unitCount: int (required, >= 0) - count of syllabus units
+//   - unitsConfirmed: bool (required) - whether syllabus units are confirmed
+//
+// Collection: users/{uid}/courses/{courseId}/units
+// Document ID: {unitId}
+// Fields:
+//   - code: string (required, size <= 20) - unit code (e.g., "U1")
+//   - name: string (required, non-empty, size <= 250) - unit title/name
+//   - sourceReference: string (required, size <= 250) - source slide/material reference
+//   - pastPaperWeight: int or null (optional/nullable, >= 0 when non-null) - past paper weighting
+//   - weightBasis: string or null (optional/nullable, size <= 300 when non-null) - rationale for weight
+//   - isConfirmed: bool (required) - whether unit is confirmed by user
+//   - sortOrder: int (required, >= 0) - display sort position
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated (supports Anonymous Firebase Auth)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated caller owns the path scoped by userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate required fields exist on the resulting document
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate no extraneous/unexpected fields exist on the resulting document
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate a string's length bounds (enforces non-whitespace when minLen > 0)
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen &&
+        (minLen == 0 || value.trim().size() > 0);
+    }
+
+    // Validate a non-negative integer
+    function isValidNonNegativeInt(value) {
+      return value is int && value >= 0;
+    }
+
+    // Validate a non-negative int or float (rejects negative values and NaN)
+    function isValidNonNegativeNumber(value) {
+      return value is number && value >= 0;
+    }
+
+    // Validate a single material display name element
+    function isValidMaterialName(item) {
+      return item is string && item.size() <= 300;
+    }
+
+    // Validate up to 10 consecutive items in materialNames starting at startIndex
+    function isValidMaterialSlice(list, size, startIndex) {
+      return size <= startIndex || (
+        isValidMaterialName(list[startIndex]) &&
+        (size <= startIndex + 1 || isValidMaterialName(list[startIndex + 1])) &&
+        (size <= startIndex + 2 || isValidMaterialName(list[startIndex + 2])) &&
+        (size <= startIndex + 3 || isValidMaterialName(list[startIndex + 3])) &&
+        (size <= startIndex + 4 || isValidMaterialName(list[startIndex + 4])) &&
+        (size <= startIndex + 5 || isValidMaterialName(list[startIndex + 5])) &&
+        (size <= startIndex + 6 || isValidMaterialName(list[startIndex + 6])) &&
+        (size <= startIndex + 7 || isValidMaterialName(list[startIndex + 7])) &&
+        (size <= startIndex + 8 || isValidMaterialName(list[startIndex + 8])) &&
+        (size <= startIndex + 9 || isValidMaterialName(list[startIndex + 9]))
+      );
+    }
+
+    // Validate materialNames list type, max count (50), and element types/sizes
+    function isValidMaterialNames(list) {
+      return list is list &&
+        list.size() <= 50 &&
+        isValidMaterialSlice(list, list.size(), 0) &&
+        isValidMaterialSlice(list, list.size(), 10) &&
+        isValidMaterialSlice(list, list.size(), 20) &&
+        isValidMaterialSlice(list, list.size(), 30) &&
+        isValidMaterialSlice(list, list.size(), 40);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidCourse(data) {
+      let courseFields = [
+        'title',
+        'examDateUtcMillis',
+        'updatedAtMillis',
+        'materialNames',
+        'unitCount',
+        'unitsConfirmed'
+      ];
+      return hasRequiredFields(data, courseFields) &&
+        hasOnlyAllowedFields(data, courseFields) &&
+        isValidString(data.title, 1, 200) &&
+        isValidNonNegativeNumber(data.examDateUtcMillis) &&
+        isValidNonNegativeNumber(data.updatedAtMillis) &&
+        isValidMaterialNames(data.materialNames) &&
+        isValidNonNegativeInt(data.unitCount) &&
+        data.unitsConfirmed is bool;
+    }
+
+    function isValidUnit(data) {
+      let requiredUnitFields = [
+        'code',
+        'name',
+        'sourceReference',
+        'isConfirmed',
+        'sortOrder'
+      ];
+      let allowedUnitFields = [
+        'code',
+        'name',
+        'sourceReference',
+        'pastPaperWeight',
+        'weightBasis',
+        'isConfirmed',
+        'sortOrder'
+      ];
+      return hasRequiredFields(data, requiredUnitFields) &&
+        hasOnlyAllowedFields(data, allowedUnitFields) &&
+        isValidString(data.code, 0, 20) &&
+        isValidString(data.name, 1, 250) &&
+        isValidString(data.sourceReference, 0, 250) &&
+        (!('pastPaperWeight' in data) ||
+          data.pastPaperWeight == null ||
+          isValidNonNegativeInt(data.pastPaperWeight)) &&
+        (!('weightBasis' in data) ||
+          data.weightBasis == null ||
+          isValidString(data.weightBasis, 0, 300)) &&
+        data.isConfirmed is bool &&
+        isValidNonNegativeInt(data.sortOrder);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{uid}/courses/{courseId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && isValidCourse(request.resource.data);
+      allow update: if isOwner(uid) && isValidCourse(request.resource.data);
+      allow delete: if isOwner(uid);
+
+      match /units/{unitId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidUnit(request.resource.data);
+        allow update: if isOwner(uid) && isValidUnit(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

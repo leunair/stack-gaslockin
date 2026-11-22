@@ -10,6 +10,8 @@ object MaterialKind {
 
 object ExtractionStatus {
     const val SAVED_LOCAL = "SAVED_LOCAL"
+    const val EXTRACTED = "EXTRACTED"
+    const val FAILED = "FAILED"
 }
 
 @Entity(tableName = "materials")

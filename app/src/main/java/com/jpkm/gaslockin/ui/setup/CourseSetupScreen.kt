@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jpkm.gaslockin.data.ExtractionStatus
 import com.jpkm.gaslockin.data.MaterialEntity
 import com.jpkm.gaslockin.data.MaterialKind
 import com.jpkm.gaslockin.data.daysUntilExam
@@ -59,6 +60,7 @@ import com.jpkm.gaslockin.data.todayUtcMidnightMillis
 @Composable
 fun CourseSetupScreen(
     viewModel: CourseSetupViewModel,
+    onContinueToUnits: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -324,6 +326,16 @@ fun CourseSetupScreen(
                 Text(if (uiState.isSaving) "Saving..." else "Save Course")
             }
 
+            OutlinedButton(
+                onClick = onContinueToUnits,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                enabled = uiState.hasSavedCourse && uiState.materials.isNotEmpty()
+            ) {
+                Text("Continue to Step 2: Syllabus Units")
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
         }
     }
@@ -409,8 +421,13 @@ private fun MaterialItemRow(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                    val statusLabel = when (material.extractionStatus) {
+                        ExtractionStatus.EXTRACTED -> "Extracted"
+                        ExtractionStatus.FAILED -> "Extraction failed"
+                        else -> "Saved on phone"
+                    }
                     Text(
-                        text = "${formatFileSize(material.sizeBytes)} • Saved on phone",
+                        text = "${formatFileSize(material.sizeBytes)} • $statusLabel",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

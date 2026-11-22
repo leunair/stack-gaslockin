@@ -4,10 +4,21 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jpkm.gaslockin.ui.setup.CourseSetupScreen
 import com.jpkm.gaslockin.ui.setup.CourseSetupViewModel
 import com.jpkm.gaslockin.ui.theme.GasLockInTheme
+import com.jpkm.gaslockin.ui.units.UnitConfirmationScreen
+import com.jpkm.gaslockin.ui.units.UnitConfirmationViewModel
+
+private enum class AppStep {
+    COURSE_SETUP,
+    UNIT_CONFIRMATION
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -15,10 +26,29 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             GasLockInTheme {
-                val setupViewModel: CourseSetupViewModel = viewModel(
-                    factory = CourseSetupViewModel.factory(applicationContext)
-                )
-                CourseSetupScreen(viewModel = setupViewModel)
+                var currentStep by rememberSaveable { mutableStateOf(AppStep.COURSE_SETUP) }
+
+                when (currentStep) {
+                    AppStep.COURSE_SETUP -> {
+                        val setupViewModel: CourseSetupViewModel = viewModel(
+                            factory = CourseSetupViewModel.factory(applicationContext)
+                        )
+                        CourseSetupScreen(
+                            viewModel = setupViewModel,
+                            onContinueToUnits = { currentStep = AppStep.UNIT_CONFIRMATION }
+                        )
+                    }
+
+                    AppStep.UNIT_CONFIRMATION -> {
+                        val unitViewModel: UnitConfirmationViewModel = viewModel(
+                            factory = UnitConfirmationViewModel.factory(applicationContext)
+                        )
+                        UnitConfirmationScreen(
+                            viewModel = unitViewModel,
+                            onBack = { currentStep = AppStep.COURSE_SETUP }
+                        )
+                    }
+                }
             }
         }
     }
