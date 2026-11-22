@@ -46,6 +46,7 @@ import kotlin.math.roundToInt
 fun ScorePredictionScreen(
     viewModel: ScorePredictionViewModel,
     onBack: () -> Unit,
+    onContinueToScorecard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -299,13 +300,12 @@ fun ScorePredictionScreen(
                 }
 
                 Button(
-                    onClick = {},
+                    onClick = onContinueToScorecard,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
-                    enabled = false
+                        .height(52.dp)
                 ) {
-                    Text("Step 5: Scorecard & Calibration Gap (Coming Next)")
+                    Text("Continue to Step 5: Scorecard & Calibration Gap")
                 }
             }
         }

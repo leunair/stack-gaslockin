@@ -3,6 +3,7 @@ package com.jpkm.gaslockin.data
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -138,6 +139,69 @@ class FirebaseCloudSync {
 
             uid
         }
+
+    suspend fun syncKnowledgeMap(entries: List<KnowledgeMapEntryEntity>): String =
+        withContext(Dispatchers.IO) {
+            val uid = ensureSignedInUid()
+            val collection = firestore
+                .collection("users")
+                .document(uid)
+                .collection("courses")
+                .document("course_1")
+                .collection("knowledgeMap")
+
+            val docs = entries.associate { entry ->
+                val docId = "u_${entry.unitId}"
+                val payload = mapOf(
+                    "unitId" to entry.unitId.coerceAtLeast(0L),
+                    "unitCode" to entry.unitCode.take(20),
+                    "unitName" to entry.unitName.trim().ifEmpty { "Unit ${entry.unitId}" }.take(250),
+                    "masteryStatus" to entry.masteryStatus,
+                    "diagnosticAccuracy" to entry.diagnosticAccuracy?.coerceIn(0.0, 1.0),
+                    "mcqAccuracy" to entry.mcqAccuracy?.coerceIn(0.0, 1.0),
+                    "fillBlankAccuracy" to entry.fillBlankAccuracy?.coerceIn(0.0, 1.0),
+                    "shortAnswerAccuracy" to entry.shortAnswerAccuracy?.coerceIn(0.0, 1.0),
+                    "attemptCount" to entry.attemptCount.coerceAtLeast(0),
+                    "updatedAtMillis" to entry.updatedAtMillis.coerceAtLeast(0L)
+                )
+                docId to payload
+            }
+
+            replaceCollectionInBatches(collection, docs)
+            uid
+        }
+
+    private suspend fun replaceCollectionInBatches(
+        collection: CollectionReference,
+        desiredDocs: Map<String, Map<String, Any?>>
+    ) {
+        val existingDocs = collection.get().awaitResult()
+
+        // Keep each batch safely below Firestore's 500-operation ceiling.
+        val desiredKeys = desiredDocs.keys
+        val staleDocs = existingDocs.documents.filter { it.id !in desiredKeys }
+
+        val chunkOps = mutableListOf<Pair<String, Map<String, Any?>?>>()
+        for (doc in staleDocs) {
+            chunkOps.add(doc.id to null)
+        }
+        for ((docId, payload) in desiredDocs) {
+            chunkOps.add(docId to payload)
+        }
+
+        chunkOps.chunked(400).forEach { chunk ->
+            val batch = firestore.batch()
+            for ((docId, payload) in chunk) {
+                val ref = collection.document(docId)
+                if (payload == null) {
+                    batch.delete(ref)
+                } else {
+                    batch.set(ref, payload)
+                }
+            }
+            batch.commit().awaitResult()
+        }
+    }
 
     private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { cont ->
         addOnSuccessListener { result ->

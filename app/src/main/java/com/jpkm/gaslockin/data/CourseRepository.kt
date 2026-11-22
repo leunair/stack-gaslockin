@@ -16,6 +16,7 @@ class CourseRepository(
     private val unitDao: UnitDao,
     private val attemptDao: AttemptDao? = null,
     private val calibrationDao: CalibrationDao? = null,
+    private val knowledgeMapDao: KnowledgeMapDao? = null,
     private val extractionService: FirebaseAiExtractionService = FirebaseAiExtractionService(),
     private val diagnosticService: FirebaseAiDiagnosticService = FirebaseAiDiagnosticService(),
     private val cloudSync: FirebaseCloudSync = FirebaseCloudSync()
@@ -413,12 +414,55 @@ class CourseRepository(
         savedRecord to uid
     }
 
+    fun observeKnowledgeMap(): Flow<List<KnowledgeMapEntryEntity>> {
+        return requireKnowledgeMapDao().observeAll()
+    }
+
+    suspend fun getKnowledgeMapSnapshot(): List<KnowledgeMapEntryEntity> = withContext(Dispatchers.IO) {
+        requireKnowledgeMapDao().getAllSnapshot()
+    }
+
+    suspend fun getConfirmedUnitsSnapshot(): List<UnitEntity> = withContext(Dispatchers.IO) {
+        val allUnits = unitDao.getUnitsSnapshot()
+        allUnits.filter { it.isConfirmed }.ifEmpty { allUnits }
+    }
+
+    suspend fun buildAndSaveKnowledgeMapLocal(runId: String): List<KnowledgeMapEntryEntity> =
+        withContext(Dispatchers.IO) {
+            val units = getConfirmedUnitsSnapshot()
+            val gradedAttempts = requireAttemptDao()
+                .getAttemptsByRunSnapshot(runId)
+                .filter { it.status == AttemptStatus.GRADED }
+            val entries = ScorecardUtils.buildKnowledgeMapEntries(
+                units = units,
+                gradedAttempts = gradedAttempts
+            )
+            requireKnowledgeMapDao().replaceAll(entries)
+            entries
+        }
+
+    suspend fun buildAndSyncKnowledgeMap(runId: String): Pair<List<KnowledgeMapEntryEntity>, String> =
+        withContext(Dispatchers.IO) {
+            val entries = buildAndSaveKnowledgeMapLocal(runId)
+            val uid = cloudSync.syncKnowledgeMap(entries)
+            entries to uid
+        }
+
+    suspend fun syncSavedKnowledgeMap(): String = withContext(Dispatchers.IO) {
+        val entries = requireKnowledgeMapDao().getAllSnapshot()
+        cloudSync.syncKnowledgeMap(entries)
+    }
+
     private fun requireAttemptDao(): AttemptDao {
         return requireNotNull(attemptDao) { "AttemptDao is required for diagnostic operations." }
     }
 
     private fun requireCalibrationDao(): CalibrationDao {
         return requireNotNull(calibrationDao) { "CalibrationDao is required for calibration operations." }
+    }
+
+    private fun requireKnowledgeMapDao(): KnowledgeMapDao {
+        return requireNotNull(knowledgeMapDao) { "KnowledgeMapDao is required for knowledge map operations." }
     }
 
     private fun queryDisplayName(uri: Uri): String? {
