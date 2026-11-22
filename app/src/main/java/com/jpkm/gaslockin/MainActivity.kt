@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.jpkm.gaslockin.ui.diagnostic.DiagnosticTestScreen
+import com.jpkm.gaslockin.ui.diagnostic.DiagnosticTestViewModel
 import com.jpkm.gaslockin.ui.setup.CourseSetupScreen
 import com.jpkm.gaslockin.ui.setup.CourseSetupViewModel
 import com.jpkm.gaslockin.ui.theme.GasLockInTheme
@@ -17,7 +19,8 @@ import com.jpkm.gaslockin.ui.units.UnitConfirmationViewModel
 
 private enum class AppStep {
     COURSE_SETUP,
-    UNIT_CONFIRMATION
+    UNIT_CONFIRMATION,
+    DIAGNOSTIC_TEST
 }
 
 class MainActivity : ComponentActivity() {
@@ -45,7 +48,18 @@ class MainActivity : ComponentActivity() {
                         )
                         UnitConfirmationScreen(
                             viewModel = unitViewModel,
-                            onBack = { currentStep = AppStep.COURSE_SETUP }
+                            onBack = { currentStep = AppStep.COURSE_SETUP },
+                            onContinueToDiagnostic = { currentStep = AppStep.DIAGNOSTIC_TEST }
+                        )
+                    }
+
+                    AppStep.DIAGNOSTIC_TEST -> {
+                        val diagnosticViewModel: DiagnosticTestViewModel = viewModel(
+                            factory = DiagnosticTestViewModel.factory(applicationContext)
+                        )
+                        DiagnosticTestScreen(
+                            viewModel = diagnosticViewModel,
+                            onBack = { currentStep = AppStep.UNIT_CONFIRMATION }
                         )
                     }
                 }

@@ -72,6 +72,48 @@ class FirebaseCloudSync {
         uid
     }
 
+    suspend fun syncDiagnosticAttempts(attempts: List<AttemptEntity>): String = withContext(Dispatchers.IO) {
+        val uid = ensureSignedInUid()
+        if (attempts.isEmpty()) return@withContext uid
+
+        val attemptsCollection = firestore
+            .collection("users")
+            .document(uid)
+            .collection("courses")
+            .document("course_1")
+            .collection("attempts")
+
+        val batch = firestore.batch()
+        for (attempt in attempts) {
+            val attemptRef = attemptsCollection.document("a_${attempt.id}")
+            val payload = mapOf(
+                "runId" to attempt.runId.take(80),
+                "kind" to attempt.kind,
+                "unitCode" to attempt.unitCode.take(20),
+                "unitName" to attempt.unitName.take(250),
+                "orderIndex" to attempt.orderIndex.coerceAtLeast(0),
+                "format" to attempt.format,
+                "prompt" to attempt.prompt.take(2000),
+                "sourceReference" to attempt.sourceReference.take(250),
+                "isValidated" to attempt.isValidated,
+                "validationNote" to attempt.validationNote.take(400),
+                "seed" to attempt.seed.take(100),
+                "studentAnswer" to attempt.studentAnswer?.take(2000),
+                "confidenceBeforeAnswer" to attempt.confidenceBeforeAnswer?.coerceIn(1, 5),
+                "isCorrect" to attempt.isCorrect,
+                "scoreFraction" to attempt.scoreFraction?.coerceIn(0.0, 1.0),
+                "elapsedSeconds" to attempt.elapsedSeconds.coerceAtLeast(0),
+                "status" to attempt.status,
+                "createdAtMillis" to attempt.createdAtMillis.coerceAtLeast(0L),
+                "completedAtMillis" to attempt.completedAtMillis?.coerceAtLeast(0L)
+            )
+            batch.set(attemptRef, payload)
+        }
+        batch.commit().awaitResult()
+
+        uid
+    }
+
     private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { cont ->
         addOnSuccessListener { result ->
             if (cont.isActive) cont.resume(result)

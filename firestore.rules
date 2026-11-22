@@ -28,6 +28,29 @@ rules_version = '2';
 //   - isConfirmed: bool (required) - whether unit is confirmed by user
 //   - sortOrder: int (required, >= 0) - display sort position
 //
+// Collection: users/{uid}/courses/{courseId}/attempts
+// Document ID: {attemptId}
+// Fields:
+//   - runId: string (required, non-empty, size 1..80) - diagnostic or session run identifier
+//   - kind: string (required, enum ['DIAGNOSTIC', 'SESSION_TASK', 'RETAKE']) - attempt kind
+//   - unitCode: string (required, size 0..20) - syllabus unit code
+//   - unitName: string (required, non-empty, size 1..250) - syllabus unit name
+//   - orderIndex: int (required, >= 0) - zero-based question order within the run
+//   - format: string (required, enum ['MULTIPLE_CHOICE', 'FILL_BLANK', 'SHORT_ANSWER']) - question format
+//   - prompt: string (required, non-empty, size 1..2000) - question prompt text
+//   - sourceReference: string (required, size 0..250) - source slide/material reference
+//   - isValidated: bool (required) - whether prompt passed source validation
+//   - validationNote: string (required, size 0..400) - validation explanation or note
+//   - seed: string (required, non-empty, size 1..100) - deterministic question seed identifier
+//   - studentAnswer: string or null (optional/nullable, size <= 2000 when non-null) - student response (empty string allowed)
+//   - confidenceBeforeAnswer: int or null (optional/nullable, 1..5 when non-null) - pre-answer confidence rating
+//   - isCorrect: bool or null (optional/nullable) - grading correctness flag
+//   - scoreFraction: number or null (optional/nullable, 0.0..1.0 when non-null) - credit fraction
+//   - elapsedSeconds: int (required, >= 0) - elapsed answering time in seconds
+//   - status: string (required, enum ['PENDING', 'ANSWERED', 'GRADED']) - attempt status
+//   - createdAtMillis: number (required, >= 0) - creation epoch millis
+//   - completedAtMillis: number or null (optional/nullable, >= 0 when non-null) - completion epoch millis
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -162,6 +185,84 @@ service cloud.firestore {
         isValidNonNegativeInt(data.sortOrder);
     }
 
+    function isValidAttempt(data) {
+      let requiredAttemptFields = [
+        'runId',
+        'kind',
+        'unitCode',
+        'unitName',
+        'orderIndex',
+        'format',
+        'prompt',
+        'sourceReference',
+        'isValidated',
+        'validationNote',
+        'seed',
+        'elapsedSeconds',
+        'status',
+        'createdAtMillis'
+      ];
+      let allowedAttemptFields = [
+        'runId',
+        'kind',
+        'unitCode',
+        'unitName',
+        'orderIndex',
+        'format',
+        'prompt',
+        'sourceReference',
+        'isValidated',
+        'validationNote',
+        'seed',
+        'studentAnswer',
+        'confidenceBeforeAnswer',
+        'isCorrect',
+        'scoreFraction',
+        'elapsedSeconds',
+        'status',
+        'createdAtMillis',
+        'completedAtMillis'
+      ];
+      return hasRequiredFields(data, requiredAttemptFields) &&
+        hasOnlyAllowedFields(data, allowedAttemptFields) &&
+        isValidString(data.runId, 1, 80) &&
+        data.kind is string &&
+        data.kind in ['DIAGNOSTIC', 'SESSION_TASK', 'RETAKE'] &&
+        isValidString(data.unitCode, 0, 20) &&
+        isValidString(data.unitName, 1, 250) &&
+        isValidNonNegativeInt(data.orderIndex) &&
+        data.format is string &&
+        data.format in ['MULTIPLE_CHOICE', 'FILL_BLANK', 'SHORT_ANSWER'] &&
+        isValidString(data.prompt, 1, 2000) &&
+        isValidString(data.sourceReference, 0, 250) &&
+        data.isValidated is bool &&
+        isValidString(data.validationNote, 0, 400) &&
+        isValidString(data.seed, 1, 100) &&
+        (!('studentAnswer' in data) ||
+          data.studentAnswer == null ||
+          isValidString(data.studentAnswer, 0, 2000)) &&
+        (!('confidenceBeforeAnswer' in data) ||
+          data.confidenceBeforeAnswer == null ||
+          (data.confidenceBeforeAnswer is int &&
+            data.confidenceBeforeAnswer >= 1 &&
+            data.confidenceBeforeAnswer <= 5)) &&
+        (!('isCorrect' in data) ||
+          data.isCorrect == null ||
+          data.isCorrect is bool) &&
+        (!('scoreFraction' in data) ||
+          data.scoreFraction == null ||
+          (data.scoreFraction is number &&
+            data.scoreFraction >= 0.0 &&
+            data.scoreFraction <= 1.0)) &&
+        isValidNonNegativeInt(data.elapsedSeconds) &&
+        data.status is string &&
+        data.status in ['PENDING', 'ANSWERED', 'GRADED'] &&
+        isValidNonNegativeNumber(data.createdAtMillis) &&
+        (!('completedAtMillis' in data) ||
+          data.completedAtMillis == null ||
+          isValidNonNegativeNumber(data.completedAtMillis));
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -176,6 +277,13 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && isValidUnit(request.resource.data);
         allow update: if isOwner(uid) && isValidUnit(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /attempts/{attemptId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidAttempt(request.resource.data);
+        allow update: if isOwner(uid) && isValidAttempt(request.resource.data);
         allow delete: if isOwner(uid);
       }
     }

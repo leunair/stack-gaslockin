@@ -8,13 +8,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [CourseEntity::class, MaterialEntity::class, UnitEntity::class],
-    version = 2,
+    entities = [CourseEntity::class, MaterialEntity::class, UnitEntity::class, AttemptEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun courseDao(): CourseDao
     abstract fun unitDao(): UnitDao
+    abstract fun attemptDao(): AttemptDao
 
     companion object {
         @Volatile
@@ -40,6 +41,45 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `attempts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `courseId` INTEGER NOT NULL,
+                        `runId` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `unitId` INTEGER NOT NULL,
+                        `unitCode` TEXT NOT NULL,
+                        `unitName` TEXT NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        `format` TEXT NOT NULL,
+                        `prompt` TEXT NOT NULL,
+                        `optionsJson` TEXT,
+                        `correctAnswer` TEXT NOT NULL,
+                        `acceptableAnswersJson` TEXT,
+                        `rubric` TEXT NOT NULL,
+                        `sourceReference` TEXT NOT NULL,
+                        `isValidated` INTEGER NOT NULL,
+                        `validationNote` TEXT NOT NULL,
+                        `seed` TEXT NOT NULL,
+                        `timeLimitSeconds` INTEGER NOT NULL,
+                        `studentAnswer` TEXT,
+                        `confidenceBeforeAnswer` INTEGER,
+                        `isCorrect` INTEGER,
+                        `scoreFraction` REAL,
+                        `graderFeedback` TEXT,
+                        `elapsedSeconds` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        `completedAtMillis` INTEGER
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -47,7 +87,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "gas_lockin.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

@@ -14,7 +14,9 @@ class CourseRepository(
     context: Context,
     private val courseDao: CourseDao,
     private val unitDao: UnitDao,
+    private val attemptDao: AttemptDao? = null,
     private val extractionService: FirebaseAiExtractionService = FirebaseAiExtractionService(),
+    private val diagnosticService: FirebaseAiDiagnosticService = FirebaseAiDiagnosticService(),
     private val cloudSync: FirebaseCloudSync = FirebaseCloudSync()
 ) {
     private val appContext = context.applicationContext
@@ -174,6 +176,199 @@ class CourseRepository(
         val confirmedUnits = unitDao.getUnitsSnapshot()
         val materials = courseDao.getMaterialsSnapshot()
         cloudSync.syncCourseAndUnits(course, materials, confirmedUnits)
+    }
+
+    suspend fun getLatestDiagnosticAttempts(): List<AttemptEntity> = withContext(Dispatchers.IO) {
+        val dao = requireAttemptDao()
+        val runId = dao.getLatestRunId(AttemptKind.DIAGNOSTIC) ?: return@withContext emptyList()
+        dao.getAttemptsByRunSnapshot(runId)
+    }
+
+    suspend fun generateDiagnosticRun(
+        preset: DiagnosticPreset,
+        onProgress: (String) -> Unit = {}
+    ): List<AttemptEntity> = withContext(Dispatchers.IO) {
+        val dao = requireAttemptDao()
+        val course = courseDao.getCourseSnapshot()
+            ?: throw IllegalStateException("Please save your course in Step 1 first.")
+        val materials = courseDao.getMaterialsSnapshot()
+        if (materials.isEmpty()) {
+            throw IllegalStateException("Please upload your course slides in Step 1 first.")
+        }
+        val confirmedUnits = unitDao.getUnitsSnapshot().filter { it.isConfirmed }
+        if (confirmedUnits.isEmpty()) {
+            throw IllegalStateException("Please confirm your syllabus units in Step 2 first.")
+        }
+
+        val planned = DiagnosticSelectionUtils.selectDiagnosticItems(
+            units = confirmedUnits,
+            materials = materials,
+            targetCount = preset.targetQuestions
+        )
+        val runId = "diag_${UUID.randomUUID().toString().take(8)}_${System.currentTimeMillis()}"
+        val timeLimitSeconds = preset.durationMinutes * 60
+
+        cloudSync.ensureSignedInUid()
+        val draftedAttempts = diagnosticService.generateAndValidateDiagnostic(
+            courseTitle = course.title,
+            runId = runId,
+            plannedItems = planned,
+            timeLimitSeconds = timeLimitSeconds,
+            onProgress = onProgress
+        )
+
+        val insertedIds = dao.insertAll(draftedAttempts)
+        draftedAttempts.mapIndexed { index, attempt ->
+            attempt.copy(id = insertedIds.getOrElse(index) { attempt.id })
+        }
+    }
+
+    suspend fun saveAttemptResponse(
+        attempt: AttemptEntity,
+        answer: String,
+        confidence: Int,
+        elapsedSeconds: Int
+    ): AttemptEntity = withContext(Dispatchers.IO) {
+        val dao = requireAttemptDao()
+        val updated = attempt.copy(
+            studentAnswer = answer.trim(),
+            confidenceBeforeAnswer = confidence.coerceIn(1, 5),
+            elapsedSeconds = elapsedSeconds.coerceAtLeast(0),
+            status = AttemptStatus.ANSWERED,
+            completedAtMillis = System.currentTimeMillis()
+        )
+        dao.updateAttempt(updated)
+        updated
+    }
+
+    suspend fun gradeAndSyncDiagnosticRun(runId: String): Pair<List<AttemptEntity>, String> =
+        withContext(Dispatchers.IO) {
+            val dao = requireAttemptDao()
+            val courseTitle = courseDao.getCourseSnapshot()?.title.orEmpty().ifBlank { "Course" }
+            val currentAttempts = dao.getAttemptsByRunSnapshot(runId)
+            if (currentAttempts.isEmpty()) {
+                throw IllegalStateException("No diagnostic questions were found for this run.")
+            }
+
+            if (currentAttempts.all {
+                    it.status == AttemptStatus.GRADED && it.isCorrect != null && it.scoreFraction != null
+                }
+            ) {
+                val uid = cloudSync.syncDiagnosticAttempts(currentAttempts)
+                return@withContext currentAttempts to uid
+            }
+
+            val now = System.currentTimeMillis()
+            val completedAttempts = currentAttempts.map { attempt ->
+                if (attempt.status == AttemptStatus.PENDING) {
+                    attempt.copy(
+                        studentAnswer = attempt.studentAnswer ?: "",
+                        confidenceBeforeAnswer = attempt.confidenceBeforeAnswer ?: 1,
+                        status = AttemptStatus.ANSWERED,
+                        completedAtMillis = attempt.completedAtMillis ?: now
+                    )
+                } else {
+                    attempt
+                }
+            }
+
+            val openItemsToGrade = mutableListOf<AttemptEntity>()
+            val provisionalById = linkedMapOf<Long, Triple<Boolean, Double, String>>()
+
+            for (attempt in completedAttempts) {
+                if (attempt.status == AttemptStatus.GRADED &&
+                    attempt.isCorrect != null &&
+                    attempt.scoreFraction != null
+                ) {
+                    provisionalById[attempt.id] = Triple(
+                        attempt.isCorrect,
+                        attempt.scoreFraction,
+                        attempt.graderFeedback.orEmpty()
+                    )
+                    continue
+                }
+                when (attempt.format) {
+                    QuestionFormat.MULTIPLE_CHOICE -> {
+                        val (ok, fraction) = DiagnosticParser.gradeMultipleChoice(
+                            studentAnswer = attempt.studentAnswer,
+                            correctAnswer = attempt.correctAnswer
+                        )
+                        val msg = if (ok) {
+                            "Matched option ${attempt.correctAnswer}"
+                        } else {
+                            "Expected option ${attempt.correctAnswer}"
+                        }
+                        provisionalById[attempt.id] = Triple(ok, fraction, msg)
+                    }
+
+                    QuestionFormat.FILL_BLANK -> {
+                        val det = DiagnosticParser.gradeFillBlankDeterministic(
+                            studentAnswer = attempt.studentAnswer,
+                            correctAnswer = attempt.correctAnswer,
+                            acceptableAnswersJson = attempt.acceptableAnswersJson
+                        )
+                        if (det != null) {
+                            val msg = if (det.first) {
+                                "Matched expected answer"
+                            } else {
+                                "No answer submitted"
+                            }
+                            provisionalById[attempt.id] = Triple(det.first, det.second, msg)
+                        } else {
+                            openItemsToGrade.add(attempt)
+                        }
+                    }
+
+                    else -> {
+                        if (attempt.studentAnswer.isNullOrBlank()) {
+                            provisionalById[attempt.id] = Triple(false, 0.0, "No answer submitted")
+                        } else {
+                            openItemsToGrade.add(attempt)
+                        }
+                    }
+                }
+            }
+
+            val openGrades = if (openItemsToGrade.isNotEmpty()) {
+                diagnosticService.gradeOpenResponses(courseTitle, openItemsToGrade)
+            } else {
+                emptyMap()
+            }
+
+            val gradedAttempts = completedAttempts.map { attempt ->
+                val openResult = openGrades[attempt.id]
+                val provisional = provisionalById[attempt.id]
+                when {
+                    provisional != null -> attempt.copy(
+                        isCorrect = provisional.first,
+                        scoreFraction = provisional.second,
+                        graderFeedback = provisional.third,
+                        status = AttemptStatus.GRADED
+                    )
+
+                    openResult != null -> attempt.copy(
+                        isCorrect = openResult.isCorrect,
+                        scoreFraction = openResult.scoreFraction,
+                        graderFeedback = openResult.feedback,
+                        status = AttemptStatus.GRADED
+                    )
+
+                    else -> attempt.copy(
+                        isCorrect = false,
+                        scoreFraction = 0.0,
+                        graderFeedback = "Expected: ${attempt.correctAnswer}",
+                        status = AttemptStatus.GRADED
+                    )
+                }
+            }
+
+            dao.updateAttempts(gradedAttempts)
+            val uid = cloudSync.syncDiagnosticAttempts(gradedAttempts)
+            gradedAttempts to uid
+        }
+
+    private fun requireAttemptDao(): AttemptDao {
+        return requireNotNull(attemptDao) { "AttemptDao is required for diagnostic operations." }
     }
 
     private fun queryDisplayName(uri: Uri): String? {

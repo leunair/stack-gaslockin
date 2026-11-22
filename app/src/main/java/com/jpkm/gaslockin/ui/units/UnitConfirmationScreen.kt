@@ -52,6 +52,7 @@ import com.jpkm.gaslockin.data.UnitEntity
 fun UnitConfirmationScreen(
     viewModel: UnitConfirmationViewModel,
     onBack: () -> Unit,
+    onContinueToDiagnostic: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -218,6 +219,16 @@ fun UnitConfirmationScreen(
                         "Confirm Units & Sync to Firebase"
                     }
                 )
+            }
+
+            OutlinedButton(
+                onClick = onContinueToDiagnostic,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                enabled = uiState.units.any { it.isConfirmed } && !uiState.isExtracting && !uiState.isConfirming
+            ) {
+                Text("Continue to Step 3: Diagnostic Test")
             }
 
             Spacer(modifier = Modifier.height(12.dp))
