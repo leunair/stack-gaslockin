@@ -225,6 +225,38 @@ class FirebaseCloudSync {
             uid
         }
 
+    suspend fun syncSessionContract(session: SessionContractEntity): String =
+        withContext(Dispatchers.IO) {
+            val uid = ensureSignedInUid()
+            val sessionRef = firestore
+                .collection("users")
+                .document(uid)
+                .collection("courses")
+                .document("course_1")
+                .collection("sessions")
+                .document("s_${session.id}")
+
+            val payload = mapOf(
+                "unitId" to session.unitId.coerceAtLeast(0L),
+                "unitCode" to session.unitCode.take(20),
+                "unitName" to session.unitName.trim().ifEmpty { "Syllabus Unit" }.take(250),
+                "planDayId" to session.planDayId?.coerceAtLeast(0L),
+                "targetSummary" to session.targetSummary.trim().ifEmpty { "Study session target" }.take(400),
+                "plannedStartMillis" to session.plannedStartMillis.coerceAtLeast(0L),
+                "plannedEndMillis" to session.plannedEndMillis.coerceAtLeast(0L),
+                "durationMinutes" to session.durationMinutes.coerceIn(1, 240),
+                "examPointCost" to session.examPointCost.coerceIn(0, 100),
+                "costBasis" to session.costBasis.take(300),
+                "isForceMode" to session.isForceMode,
+                "status" to session.status,
+                "exitReason" to session.exitReason?.take(400),
+                "endedAtMillis" to session.endedAtMillis?.coerceAtLeast(0L),
+                "createdAtMillis" to session.createdAtMillis.coerceAtLeast(0L)
+            )
+            sessionRef.set(payload).awaitResult()
+            uid
+        }
+
     private suspend fun replaceCollectionInBatches(
         collection: CollectionReference,
         desiredDocs: Map<String, Map<String, Any?>>

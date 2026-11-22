@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CalibrationRecordEntity::class,
         KnowledgeMapEntryEntity::class,
         PlanEntity::class,
-        PlanDayEntity::class
+        PlanDayEntity::class,
+        SessionContractEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun calibrationDao(): CalibrationDao
     abstract fun knowledgeMapDao(): KnowledgeMapDao
     abstract fun studyPlanDao(): StudyPlanDao
+    abstract fun sessionContractDao(): SessionContractDao
 
     companion object {
         @Volatile
@@ -183,6 +185,34 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sessions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `courseId` INTEGER NOT NULL,
+                        `unitId` INTEGER NOT NULL,
+                        `unitCode` TEXT NOT NULL,
+                        `unitName` TEXT NOT NULL,
+                        `planDayId` INTEGER,
+                        `targetSummary` TEXT NOT NULL,
+                        `plannedStartMillis` INTEGER NOT NULL,
+                        `plannedEndMillis` INTEGER NOT NULL,
+                        `durationMinutes` INTEGER NOT NULL,
+                        `examPointCost` INTEGER NOT NULL,
+                        `costBasis` TEXT NOT NULL,
+                        `isForceMode` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `exitReason` TEXT,
+                        `endedAtMillis` INTEGER,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -190,7 +220,14 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "gas_lockin.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
+                    )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

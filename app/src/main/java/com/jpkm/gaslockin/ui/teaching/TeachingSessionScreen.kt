@@ -63,6 +63,7 @@ import kotlin.math.roundToInt
 fun TeachingSessionScreen(
     viewModel: TeachingSessionViewModel,
     onBack: () -> Unit,
+    onContinueToForceMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -165,7 +166,8 @@ fun TeachingSessionScreen(
             when (uiState.phase) {
                 TeachingPhase.READY -> ReadyPhaseContent(
                     errorMessage = uiState.errorMessage,
-                    onStartSession = viewModel::startSession
+                    onStartSession = viewModel::startSession,
+                    onContinueToForceMode = onContinueToForceMode
                 )
 
                 TeachingPhase.GENERATING -> GeneratingPhaseContent(
@@ -201,7 +203,8 @@ fun TeachingSessionScreen(
                             onRetrySync = viewModel::retryCloudSync,
                             onRetryAnalogy = viewModel::retryWithDifferentAnalogy,
                             onStudyNextUnit = viewModel::selectNextIncompleteUnit,
-                            onSwitchUnit = { showUnitPicker = true }
+                            onSwitchUnit = { showUnitPicker = true },
+                            onContinueToForceMode = onContinueToForceMode
                         )
                     }
                 }
@@ -293,7 +296,8 @@ private fun SelectedUnitHeaderCard(
 @Composable
 private fun ReadyPhaseContent(
     errorMessage: String?,
-    onStartSession: () -> Unit
+    onStartSession: () -> Unit,
+    onContinueToForceMode: () -> Unit
 ) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -326,7 +330,7 @@ private fun ReadyPhaseContent(
         Text("Start Teaching Session")
     }
 
-    Step8PlaceholderButton()
+    ContinueToForceModeButton(onClick = onContinueToForceMode)
 }
 
 @Composable
@@ -624,7 +628,8 @@ private fun ReviewPhaseContent(
     onRetrySync: () -> Unit,
     onRetryAnalogy: () -> Unit,
     onStudyNextUnit: () -> Unit,
-    onSwitchUnit: () -> Unit
+    onSwitchUnit: () -> Unit,
+    onContinueToForceMode: () -> Unit
 ) {
     val attempt = outcome.gradedAttempt
     val scorePercent = (ScorecardUtils.effectiveScore(attempt) * 100.0).roundToInt().coerceIn(0, 100)
@@ -808,19 +813,18 @@ private fun ReviewPhaseContent(
         }
     }
 
-    Step8PlaceholderButton()
+    ContinueToForceModeButton(onClick = onContinueToForceMode)
 }
 
 @Composable
-private fun Step8PlaceholderButton() {
-    Button(
-        onClick = {},
+private fun ContinueToForceModeButton(onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp),
-        enabled = false
+            .height(52.dp)
     ) {
-        Text("Step 8: Force Mode Contract (Coming Next)")
+        Text("Continue to Step 8: Force Mode Contract")
     }
 }
 

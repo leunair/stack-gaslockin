@@ -17,6 +17,8 @@ import com.jpkm.gaslockin.ui.prediction.ScorePredictionScreen
 import com.jpkm.gaslockin.ui.prediction.ScorePredictionViewModel
 import com.jpkm.gaslockin.ui.scorecard.ScorecardScreen
 import com.jpkm.gaslockin.ui.scorecard.ScorecardViewModel
+import com.jpkm.gaslockin.ui.session.ForceModeContractScreen
+import com.jpkm.gaslockin.ui.session.ForceModeContractViewModel
 import com.jpkm.gaslockin.ui.setup.CourseSetupScreen
 import com.jpkm.gaslockin.ui.setup.CourseSetupViewModel
 import com.jpkm.gaslockin.ui.teaching.TeachingSessionScreen
@@ -32,7 +34,8 @@ private enum class AppStep {
     SCORE_PREDICTION,
     SCORECARD,
     STUDY_PLAN,
-    TEACHING_SESSION
+    TEACHING_SESSION,
+    FORCE_MODE_CONTRACT
 }
 
 class MainActivity : ComponentActivity() {
@@ -115,7 +118,18 @@ class MainActivity : ComponentActivity() {
                         )
                         TeachingSessionScreen(
                             viewModel = teachingViewModel,
-                            onBack = { currentStep = AppStep.STUDY_PLAN }
+                            onBack = { currentStep = AppStep.STUDY_PLAN },
+                            onContinueToForceMode = { currentStep = AppStep.FORCE_MODE_CONTRACT }
+                        )
+                    }
+
+                    AppStep.FORCE_MODE_CONTRACT -> {
+                        val forceModeViewModel: ForceModeContractViewModel = viewModel(
+                            factory = ForceModeContractViewModel.factory(applicationContext)
+                        )
+                        ForceModeContractScreen(
+                            viewModel = forceModeViewModel,
+                            onBack = { currentStep = AppStep.TEACHING_SESSION }
                         )
                     }
                 }

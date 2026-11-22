@@ -110,6 +110,25 @@ rules_version = '2';
 //   - isCompleted: bool (required) - whether day task is completed
 //   - sortOrder: int (required, >= 0) - display sort position
 //
+// Collection: users/{uid}/courses/{courseId}/sessions
+// Document ID: {sessionId} (app currently uses "s_{session.id}")
+// Fields:
+//   - unitId: int (required, >= 0) - syllabus unit identifier
+//   - unitCode: string (required, size 0..20) - syllabus unit code
+//   - unitName: string (required, non-empty, size 1..250) - syllabus unit name
+//   - planDayId: int or null (optional/nullable, >= 0 when non-null) - linked study plan day identifier
+//   - targetSummary: string (required, non-empty, size 1..400) - session study target summary
+//   - plannedStartMillis: number (required, >= 0) - planned start epoch millis
+//   - plannedEndMillis: number (required, >= 0) - planned end epoch millis
+//   - durationMinutes: int (required, 1..240) - contracted session duration in minutes
+//   - examPointCost: int (required, 0..100) - estimated exam point weight at stake
+//   - costBasis: string (required, size 0..300) - rationale for exam point cost
+//   - isForceMode: bool (required) - whether force lock-in mode is enabled
+//   - status: string (required, enum ['PLANNED', 'ACTIVE', 'COMPLETED', 'EXITED_EARLY']) - session lifecycle status
+//   - exitReason: string or null (optional/nullable, size 0..400 when non-null) - early exit explanation
+//   - endedAtMillis: number or null (optional/nullable, >= 0 when non-null) - completion or early-exit epoch millis
+//   - createdAtMillis: number (required, >= 0) - creation epoch millis
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -483,6 +502,68 @@ service cloud.firestore {
         isValidNonNegativeInt(data.sortOrder);
     }
 
+    function isValidSessionContract(data) {
+      let requiredSessionFields = [
+        'unitId',
+        'unitCode',
+        'unitName',
+        'targetSummary',
+        'plannedStartMillis',
+        'plannedEndMillis',
+        'durationMinutes',
+        'examPointCost',
+        'costBasis',
+        'isForceMode',
+        'status',
+        'createdAtMillis'
+      ];
+      let allowedSessionFields = [
+        'unitId',
+        'unitCode',
+        'unitName',
+        'planDayId',
+        'targetSummary',
+        'plannedStartMillis',
+        'plannedEndMillis',
+        'durationMinutes',
+        'examPointCost',
+        'costBasis',
+        'isForceMode',
+        'status',
+        'exitReason',
+        'endedAtMillis',
+        'createdAtMillis'
+      ];
+      return hasRequiredFields(data, requiredSessionFields) &&
+        hasOnlyAllowedFields(data, allowedSessionFields) &&
+        isValidNonNegativeInt(data.unitId) &&
+        isValidString(data.unitCode, 0, 20) &&
+        isValidString(data.unitName, 1, 250) &&
+        (!('planDayId' in data) ||
+          data.planDayId == null ||
+          isValidNonNegativeInt(data.planDayId)) &&
+        isValidString(data.targetSummary, 1, 400) &&
+        isValidNonNegativeNumber(data.plannedStartMillis) &&
+        isValidNonNegativeNumber(data.plannedEndMillis) &&
+        data.durationMinutes is int &&
+        data.durationMinutes >= 1 &&
+        data.durationMinutes <= 240 &&
+        data.examPointCost is int &&
+        data.examPointCost >= 0 &&
+        data.examPointCost <= 100 &&
+        isValidString(data.costBasis, 0, 300) &&
+        data.isForceMode is bool &&
+        data.status is string &&
+        data.status in ['PLANNED', 'ACTIVE', 'COMPLETED', 'EXITED_EARLY'] &&
+        (!('exitReason' in data) ||
+          data.exitReason == null ||
+          isValidString(data.exitReason, 0, 400)) &&
+        (!('endedAtMillis' in data) ||
+          data.endedAtMillis == null ||
+          isValidNonNegativeNumber(data.endedAtMillis)) &&
+        isValidNonNegativeNumber(data.createdAtMillis);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -533,6 +614,13 @@ service cloud.firestore {
           allow update: if isOwner(uid) && isValidPlanDay(request.resource.data);
           allow delete: if isOwner(uid);
         }
+      }
+
+      match /sessions/{sessionId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidSessionContract(request.resource.data);
+        allow update: if isOwner(uid) && isValidSessionContract(request.resource.data);
+        allow delete: if isOwner(uid);
       }
     }
 

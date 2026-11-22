@@ -37,7 +37,8 @@ class CourseRepository(
     private val extractionService: FirebaseAiExtractionService = FirebaseAiExtractionService(),
     private val diagnosticService: FirebaseAiDiagnosticService = FirebaseAiDiagnosticService(),
     private val cloudSync: FirebaseCloudSync = FirebaseCloudSync(),
-    private val teachingService: FirebaseAiTeachingService = FirebaseAiTeachingService()
+    private val teachingService: FirebaseAiTeachingService = FirebaseAiTeachingService(),
+    private val sessionContractDao: SessionContractDao? = null
 ) {
     private val appContext = context.applicationContext
 
@@ -569,23 +570,10 @@ class CourseRepository(
         kmDao.upsert(updatedEntry)
 
         val passed = ScorecardUtils.effectiveScore(gradedAttempt) >= 0.7
-        var markedPlanDone = false
-        if (passed) {
-            val planDao = studyPlanDao
-            if (planDao != null) {
-                if (planDayId != null) {
-                    planDao.updatePlanDayCompleted(planDayId, true)
-                    markedPlanDone = true
-                }
-                val latestPlan = planDao.getLatestPlan()
-                if (latestPlan != null) {
-                    val hasMatchingUnitDay = planDao.getPlanDays(latestPlan.id).any { it.unitId == unit.id }
-                    if (hasMatchingUnitDay) {
-                        planDao.updateUnitPlanDaysCompleted(latestPlan.id, unit.id, true)
-                        markedPlanDone = true
-                    }
-                }
-            }
+        val markedPlanDone = if (passed) {
+            markPlanCompletedForUnit(unitId = unit.id, planDayId = planDayId)
+        } else {
+            false
         }
 
         var syncedUid: String? = null
@@ -659,6 +647,165 @@ class CourseRepository(
         cloudSync.syncStudyPlan(latest.first, latest.second)
     }
 
+    suspend fun getLatestSessionContract(): SessionContractEntity? = withContext(Dispatchers.IO) {
+        requireSessionContractDao().getLatestSession()
+    }
+
+    suspend fun getActiveSessionContract(): SessionContractEntity? = withContext(Dispatchers.IO) {
+        requireSessionContractDao().getActiveSession()
+    }
+
+    suspend fun getRecentSessionContracts(): List<SessionContractEntity> = withContext(Dispatchers.IO) {
+        requireSessionContractDao().getRecentSessions()
+    }
+
+    suspend fun getSessionContractById(id: Long): SessionContractEntity? = withContext(Dispatchers.IO) {
+        requireSessionContractDao().getSessionById(id)
+    }
+
+    suspend fun createSessionContract(
+        unit: UnitEntity,
+        allUnits: List<UnitEntity>,
+        planDay: PlanDayEntity?,
+        targetSummary: String,
+        durationMinutes: Int,
+        isForceMode: Boolean
+    ): Pair<SessionContractEntity, Pair<String?, String?>> = withContext(Dispatchers.IO) {
+        val dao = requireSessionContractDao()
+        val now = System.currentTimeMillis()
+        val safeMinutes = durationMinutes.coerceIn(5, 180)
+        val cost = SessionContractUtils.computeExamPointCost(unit, allUnits)
+        val safeTarget = targetSummary.trim()
+            .ifEmpty { SessionContractUtils.buildDefaultTargetSummary(unit, planDay) }
+            .take(400)
+
+        val draft = SessionContractEntity(
+            courseId = CourseEntity.SINGLE_COURSE_ID,
+            unitId = unit.id,
+            unitCode = unit.code.trim().take(20),
+            unitName = unit.name.trim().ifEmpty { "Syllabus Unit" }.take(250),
+            planDayId = planDay?.id,
+            targetSummary = safeTarget,
+            plannedStartMillis = now,
+            plannedEndMillis = SessionContractUtils.computePlannedEndMillis(now, safeMinutes),
+            durationMinutes = safeMinutes,
+            examPointCost = cost.points,
+            costBasis = cost.basis.take(300),
+            isForceMode = isForceMode,
+            status = SessionStatus.PLANNED,
+            exitReason = null,
+            endedAtMillis = null,
+            createdAtMillis = now
+        )
+        val newId = dao.insertSession(draft)
+        val saved = draft.copy(id = newId)
+        val syncResult = syncSessionSafely(saved, alsoSyncPlan = false)
+        saved to syncResult
+    }
+
+    suspend fun activateSessionContract(
+        sessionId: Long
+    ): Pair<SessionContractEntity, Pair<String?, String?>> = withContext(Dispatchers.IO) {
+        val dao = requireSessionContractDao()
+        val existing = dao.getSessionById(sessionId)
+            ?: throw IllegalStateException("Session contract not found.")
+        val now = System.currentTimeMillis()
+        val activated = existing.copy(
+            plannedStartMillis = now,
+            plannedEndMillis = SessionContractUtils.computePlannedEndMillis(now, existing.durationMinutes),
+            status = SessionStatus.ACTIVE,
+            exitReason = null,
+            endedAtMillis = null
+        )
+        dao.updateSession(activated)
+        val syncResult = syncSessionSafely(activated, alsoSyncPlan = false)
+        activated to syncResult
+    }
+
+    suspend fun completeSessionContract(
+        session: SessionContractEntity,
+        markPlanDayDone: Boolean = true
+    ): Pair<SessionContractEntity, Pair<String?, String?>> = withContext(Dispatchers.IO) {
+        val dao = requireSessionContractDao()
+        val now = System.currentTimeMillis()
+        val completed = session.copy(
+            status = SessionStatus.COMPLETED,
+            exitReason = null,
+            endedAtMillis = now
+        )
+        dao.updateSession(completed)
+        val markedPlan = if (markPlanDayDone) {
+            markPlanCompletedForUnit(unitId = completed.unitId, planDayId = completed.planDayId)
+        } else {
+            false
+        }
+        val syncResult = syncSessionSafely(completed, alsoSyncPlan = markedPlan)
+        completed to syncResult
+    }
+
+    suspend fun exitSessionContractEarly(
+        session: SessionContractEntity,
+        exitReason: String
+    ): Pair<SessionContractEntity, Pair<String?, String?>> = withContext(Dispatchers.IO) {
+        val dao = requireSessionContractDao()
+        val now = System.currentTimeMillis()
+        val cleanReason = exitReason.trim().ifEmpty { "Exited early by student" }.take(400)
+        val exited = session.copy(
+            status = SessionStatus.EXITED_EARLY,
+            exitReason = cleanReason,
+            endedAtMillis = now
+        )
+        dao.updateSession(exited)
+        val syncResult = syncSessionSafely(exited, alsoSyncPlan = false)
+        exited to syncResult
+    }
+
+    suspend fun syncSessionContract(session: SessionContractEntity): String =
+        withContext(Dispatchers.IO) {
+            cloudSync.syncSessionContract(session)
+        }
+
+    private suspend fun markPlanCompletedForUnit(unitId: Long, planDayId: Long?): Boolean {
+        val planDao = studyPlanDao ?: return false
+        var marked = false
+        if (planDayId != null) {
+            planDao.updatePlanDayCompleted(planDayId, true)
+            marked = true
+        }
+        val latestPlan = planDao.getLatestPlan()
+        if (latestPlan != null) {
+            val hasMatchingUnitDay = planDao.getPlanDays(latestPlan.id).any { it.unitId == unitId }
+            if (hasMatchingUnitDay) {
+                planDao.updateUnitPlanDaysCompleted(latestPlan.id, unitId, true)
+                marked = true
+            }
+        }
+        return marked
+    }
+
+    private suspend fun syncSessionSafely(
+        session: SessionContractEntity,
+        alsoSyncPlan: Boolean
+    ): Pair<String?, String?> {
+        return try {
+            val uid = cloudSync.syncSessionContract(session)
+            if (alsoSyncPlan) {
+                val latestPlan = studyPlanDao?.let { dao ->
+                    val plan = dao.getLatestPlan() ?: return@let null
+                    plan to dao.getPlanDays(plan.id)
+                }
+                if (latestPlan != null) {
+                    cloudSync.syncStudyPlan(latestPlan.first, latestPlan.second)
+                }
+            }
+            uid to null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null to (e.localizedMessage ?: e.javaClass.simpleName)
+        }
+    }
+
     private suspend fun ensureKnowledgeMapEntries(units: List<UnitEntity>): List<KnowledgeMapEntryEntity> {
         val kmDao = knowledgeMapDao
         val existing = kmDao?.getAllSnapshot().orEmpty()
@@ -692,6 +839,10 @@ class CourseRepository(
 
     private fun requireStudyPlanDao(): StudyPlanDao {
         return requireNotNull(studyPlanDao) { "StudyPlanDao is required for study plan operations." }
+    }
+
+    private fun requireSessionContractDao(): SessionContractDao {
+        return requireNotNull(sessionContractDao) { "SessionContractDao is required for session contracts." }
     }
 
     private fun queryDisplayName(uri: Uri): String? {
