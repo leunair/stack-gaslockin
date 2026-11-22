@@ -19,6 +19,8 @@ import com.jpkm.gaslockin.ui.scorecard.ScorecardScreen
 import com.jpkm.gaslockin.ui.scorecard.ScorecardViewModel
 import com.jpkm.gaslockin.ui.session.ForceModeContractScreen
 import com.jpkm.gaslockin.ui.session.ForceModeContractViewModel
+import com.jpkm.gaslockin.ui.session.InAppSessionScreen
+import com.jpkm.gaslockin.ui.session.InAppSessionViewModel
 import com.jpkm.gaslockin.ui.setup.CourseSetupScreen
 import com.jpkm.gaslockin.ui.setup.CourseSetupViewModel
 import com.jpkm.gaslockin.ui.teaching.TeachingSessionScreen
@@ -35,7 +37,8 @@ private enum class AppStep {
     SCORECARD,
     STUDY_PLAN,
     TEACHING_SESSION,
-    FORCE_MODE_CONTRACT
+    FORCE_MODE_CONTRACT,
+    IN_APP_SESSION
 }
 
 class MainActivity : ComponentActivity() {
@@ -45,6 +48,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             GasLockInTheme {
                 var currentStep by rememberSaveable { mutableStateOf(AppStep.COURSE_SETUP) }
+                var activeSessionId by rememberSaveable { mutableStateOf<Long?>(null) }
 
                 when (currentStep) {
                     AppStep.COURSE_SETUP -> {
@@ -129,7 +133,22 @@ class MainActivity : ComponentActivity() {
                         )
                         ForceModeContractScreen(
                             viewModel = forceModeViewModel,
-                            onBack = { currentStep = AppStep.TEACHING_SESSION }
+                            onBack = { currentStep = AppStep.TEACHING_SESSION },
+                            onStartInAppSession = { sessionId ->
+                                activeSessionId = sessionId
+                                currentStep = AppStep.IN_APP_SESSION
+                            }
+                        )
+                    }
+
+                    AppStep.IN_APP_SESSION -> {
+                        val inAppSessionViewModel: InAppSessionViewModel = viewModel(
+                            factory = InAppSessionViewModel.factory(applicationContext)
+                        )
+                        InAppSessionScreen(
+                            viewModel = inAppSessionViewModel,
+                            sessionId = activeSessionId,
+                            onBackToContract = { currentStep = AppStep.FORCE_MODE_CONTRACT }
                         )
                     }
                 }

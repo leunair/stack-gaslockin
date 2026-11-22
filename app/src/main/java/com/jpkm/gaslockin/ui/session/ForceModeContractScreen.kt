@@ -58,6 +58,7 @@ import com.jpkm.gaslockin.data.SessionStatus
 fun ForceModeContractScreen(
     viewModel: ForceModeContractViewModel,
     onBack: () -> Unit,
+    onStartInAppSession: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -397,15 +398,15 @@ fun ForceModeContractScreen(
                 }
             }
 
-            // Placeholder for Step 9
+            // Step 9: Launch In-App Focus Session
             Button(
-                onClick = {},
+                onClick = { viewModel.saveAndStartSession(onStartInAppSession) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
-                enabled = false
+                enabled = !uiState.isSaving && uiState.targetSummaryDraft.isNotBlank()
             ) {
-                Text("Step 9: In-App Session Screen (Coming Next)")
+                Text("Start Step 9: In-App Focus Session")
             }
         }
     }

@@ -12,6 +12,7 @@ import com.jpkm.gaslockin.data.PlanDayEntity
 import com.jpkm.gaslockin.data.PlanTreatment
 import com.jpkm.gaslockin.data.SessionContractEntity
 import com.jpkm.gaslockin.data.SessionContractUtils
+import com.jpkm.gaslockin.data.SessionStatus
 import com.jpkm.gaslockin.data.TeachingSessionParser
 import com.jpkm.gaslockin.data.UnitEntity
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -224,6 +225,64 @@ class ForceModeContractViewModel(
                         errorMessage = null
                     )
                 }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSaving = false,
+                        errorMessage = formatFriendlyMessage(e.localizedMessage ?: e.javaClass.simpleName)
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveAndStartSession(onStarted: (Long) -> Unit) {
+        val state = _uiState.value
+        if (state.isSaving) return
+        val option = state.selectedOption ?: return
+        val existing = state.savedContract
+        val trimmedSummary = state.targetSummaryDraft.trim()
+
+        if (existing != null &&
+            (existing.status == SessionStatus.PLANNED || existing.status == SessionStatus.ACTIVE) &&
+            existing.unitId == option.unit.id &&
+            existing.durationMinutes == state.durationMinutes &&
+            existing.isForceMode == state.isForceMode &&
+            existing.targetSummary == trimmedSummary
+        ) {
+            onStarted(existing.id)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSaving = true,
+                    errorMessage = null,
+                    syncError = null
+                )
+            }
+            try {
+                val (saved, syncResult) = repository.createSessionContract(
+                    unit = option.unit,
+                    allUnits = allUnitsCache.ifEmpty { state.unitOptions.map { it.unit } },
+                    planDay = option.planDay,
+                    targetSummary = state.targetSummaryDraft,
+                    durationMinutes = state.durationMinutes,
+                    isForceMode = state.isForceMode
+                )
+                val recent = runCatching { repository.getRecentSessionContracts() }.getOrNull().orEmpty()
+                _uiState.update {
+                    it.copy(
+                        isSaving = false,
+                        savedContract = saved,
+                        recentContracts = recent,
+                        syncedUid = syncResult.first,
+                        syncError = syncResult.second?.let(::formatFriendlyMessage),
+                        errorMessage = null
+                    )
+                }
+                onStarted(saved.id)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
