@@ -1,40 +1,16 @@
 package com.jpkm.gaslockin.data
 
-import com.google.firebase.Firebase
-import com.google.firebase.ai.GenerativeModel
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerateContentResponse
-import com.google.firebase.ai.type.GenerativeBackend
-import com.google.firebase.ai.type.RequestOptions
 import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-class FirebaseAiDiagnosticService {
-
-    private val generatorModel by lazy {
-        createModel(temperature = 0.3f)
-    }
-
-    private val strictModel by lazy {
-        createModel(temperature = 0.1f)
-    }
-
-    private fun createModel(temperature: Float): GenerativeModel {
-        return Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = FirebaseAiExtractionService.MODEL_NAME,
-            generationConfig = generationConfig {
-                this.temperature = temperature
-                responseMimeType = "application/json"
-            },
-            requestOptions = RequestOptions(timeoutInMillis = REQUEST_TIMEOUT_MILLIS)
-        )
-    }
+class FirebaseAiDiagnosticService(
+    private val router: FirebaseAiModelRouter = FirebaseAiModelRouter()
+) {
 
     suspend fun generateAndValidateDiagnostic(
         courseTitle: String,
@@ -52,6 +28,8 @@ class FirebaseAiDiagnosticService {
             groupedByMaterial.getOrPut(item.material.id) { mutableListOf() }.add(item)
         }
 
+        val generationSession = router.newPrimarySession()
+        val validationSession = router.newFastSession()
         val totalFiles = groupedByMaterial.size
         val validatedByOrderIndex = linkedMapOf<Int, ValidatedDraft>()
 
@@ -59,26 +37,34 @@ class FirebaseAiDiagnosticService {
             val material = itemsInFile.first().material
             val prepared = DocumentExtractor.prepareMaterial(material)
 
-            onProgress("Generating question(s) from file ${fileIdx + 1} of $totalFiles: ${material.displayName}...")
+            onProgress(
+                "Generating question(s) from file ${fileIdx + 1} of $totalFiles: ${material.displayName} (${generationSession.currentPreferredModel})..."
+            )
             val initialDrafts = generateDraftsForMaterial(
+                session = generationSession,
                 courseTitle = courseTitle,
                 material = material,
                 prepared = prepared,
                 items = itemsInFile,
-                rejectionNotes = emptyMap()
+                rejectionNotes = emptyMap(),
+                onProgress = onProgress
             )
 
             val retryTargets = mutableListOf<PlannedDiagnosticItem>()
             val rejectionNotes = mutableMapOf<String, String>()
 
             if (initialDrafts.isNotEmpty()) {
-                delay(INTER_REQUEST_DELAY_MILLIS)
-                onProgress("Validating question(s) against file ${fileIdx + 1} of $totalFiles: ${material.displayName}...")
+                delay(FirebaseAiModelRouter.INTER_REQUEST_DELAY_MILLIS)
+                onProgress(
+                    "Validating question(s) against file ${fileIdx + 1} of $totalFiles: ${material.displayName} (${validationSession.currentPreferredModel})..."
+                )
                 val validations = validateDraftsForMaterial(
+                    session = validationSession,
                     courseTitle = courseTitle,
                     material = material,
                     prepared = prepared,
-                    drafts = initialDrafts
+                    drafts = initialDrafts,
+                    onProgress = onProgress
                 )
                 val validationByCode = validations.associateBy { it.unitCode.uppercase() }
 
@@ -104,26 +90,32 @@ class FirebaseAiDiagnosticService {
             }
 
             if (retryTargets.isNotEmpty()) {
-                delay(INTER_REQUEST_DELAY_MILLIS)
+                delay(FirebaseAiModelRouter.INTER_REQUEST_DELAY_MILLIS)
                 onProgress(
-                    "Refining ${retryTargets.size} question(s) from file ${fileIdx + 1} of $totalFiles: ${material.displayName}..."
+                    "Refining ${retryTargets.size} question(s) from file ${fileIdx + 1} of $totalFiles: ${material.displayName} (${generationSession.currentPreferredModel})..."
                 )
                 val retryDrafts = generateDraftsForMaterial(
+                    session = generationSession,
                     courseTitle = courseTitle,
                     material = material,
                     prepared = prepared,
                     items = retryTargets,
-                    rejectionNotes = rejectionNotes
+                    rejectionNotes = rejectionNotes,
+                    onProgress = onProgress
                 )
 
                 if (retryDrafts.isNotEmpty()) {
-                    delay(INTER_REQUEST_DELAY_MILLIS)
-                    onProgress("Re-validating refined question(s) for ${material.displayName}...")
+                    delay(FirebaseAiModelRouter.INTER_REQUEST_DELAY_MILLIS)
+                    onProgress(
+                        "Re-validating refined question(s) for ${material.displayName} (${validationSession.currentPreferredModel})..."
+                    )
                     val retryValidations = validateDraftsForMaterial(
+                        session = validationSession,
                         courseTitle = courseTitle,
                         material = material,
                         prepared = prepared,
-                        drafts = retryDrafts
+                        drafts = retryDrafts,
+                        onProgress = onProgress
                     )
                     val retryValidationByCode = retryValidations.associateBy { it.unitCode.uppercase() }
 
@@ -143,7 +135,7 @@ class FirebaseAiDiagnosticService {
             }
 
             if (fileIdx < totalFiles - 1) {
-                delay(INTER_REQUEST_DELAY_MILLIS)
+                delay(FirebaseAiModelRouter.INTER_REQUEST_DELAY_MILLIS)
             }
         }
 
@@ -230,34 +222,46 @@ class FirebaseAiDiagnosticService {
             }
         """.trimIndent()
 
-        val response = generateWithSingleRetry {
-            strictModel.generateContent(content { text(promptText) })
-        }
+        val fastSession = router.newFastSession()
+        val (_, response) = router.generateJsonWithFallback(
+            session = fastSession,
+            temperature = 0.1f,
+            promptContent = content { text(promptText) }
+        )
         val rawText = response.text.orEmpty()
         DiagnosticParser.parseShortAnswerGradesJson(rawText).associateBy { it.attemptId }
     }
 
     private suspend fun generateDraftsForMaterial(
+        session: StickyModelFallback<GenerateContentResponse>,
         courseTitle: String,
         material: MaterialEntity,
         prepared: PreparedMaterial,
         items: List<PlannedDiagnosticItem>,
-        rejectionNotes: Map<String, String>
+        rejectionNotes: Map<String, String>,
+        onProgress: (String) -> Unit
     ): List<GeneratedQuestionDraft> {
         val promptContent = content {
             text(buildGenerationPrompt(courseTitle, material, items, rejectionNotes))
             attachPreparedMaterial(prepared)
         }
-        val response = generateWithSingleRetry { generatorModel.generateContent(promptContent) }
+        val (_, response) = router.generateJsonWithFallback(
+            session = session,
+            temperature = 0.3f,
+            promptContent = promptContent,
+            onStatus = onProgress
+        )
         val rawText = response.text.orEmpty()
         return DiagnosticParser.parseGeneratedQuestionsJson(rawText)
     }
 
     private suspend fun validateDraftsForMaterial(
+        session: StickyModelFallback<GenerateContentResponse>,
         courseTitle: String,
         material: MaterialEntity,
         prepared: PreparedMaterial,
-        drafts: List<GeneratedQuestionDraft>
+        drafts: List<GeneratedQuestionDraft>,
+        onProgress: (String) -> Unit
     ): List<QuestionValidationResult> {
         val draftsArray = JSONArray()
         for (draft in drafts) {
@@ -279,40 +283,14 @@ class FirebaseAiDiagnosticService {
             text(buildValidationPrompt(courseTitle, material.displayName, draftsArray.toString(2)))
             attachPreparedMaterial(prepared)
         }
-        val response = generateWithSingleRetry { strictModel.generateContent(promptContent) }
+        val (_, response) = router.generateJsonWithFallback(
+            session = session,
+            temperature = 0.1f,
+            promptContent = promptContent,
+            onStatus = onProgress
+        )
         val rawText = response.text.orEmpty()
         return DiagnosticParser.parseValidationResultsJson(rawText)
-    }
-
-    private fun Content.Builder.attachPreparedMaterial(item: PreparedMaterial) {
-        val kindLabel = if (item.kind == MaterialKind.SLIDE) "SLIDE DECK" else "PAST PAPER"
-        text("\n=== $kindLabel: ${item.displayName} ===")
-        when (item) {
-            is PreparedMaterial.BinaryInline -> inlineData(item.bytes, item.mimeType)
-            is PreparedMaterial.ExtractedText -> text(item.text)
-        }
-    }
-
-    private suspend fun generateWithSingleRetry(
-        block: suspend () -> GenerateContentResponse
-    ): GenerateContentResponse {
-        try {
-            return block()
-        } catch (firstError: Exception) {
-            val msg = (firstError.localizedMessage ?: firstError.javaClass.simpleName).lowercase()
-            val shouldRetry = msg.contains("429") ||
-                msg.contains("quota") ||
-                msg.contains("rate") ||
-                msg.contains("timeout") ||
-                msg.contains("allotted time") ||
-                msg.contains("high demand") ||
-                msg.contains("overloaded") ||
-                msg.contains("503") ||
-                msg.contains("unavailable")
-            if (!shouldRetry) throw firstError
-            delay(RETRY_DELAY_MILLIS)
-            return block()
-        }
     }
 
     private fun buildGenerationPrompt(
@@ -398,10 +376,4 @@ class FirebaseAiDiagnosticService {
         val draft: GeneratedQuestionDraft,
         val validationNote: String
     )
-
-    companion object {
-        private const val REQUEST_TIMEOUT_MILLIS = 240_000L
-        private const val INTER_REQUEST_DELAY_MILLIS = 1_500L
-        private const val RETRY_DELAY_MILLIS = 5_000L
-    }
 }

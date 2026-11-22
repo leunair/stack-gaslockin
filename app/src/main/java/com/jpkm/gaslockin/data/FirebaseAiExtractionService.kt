@@ -1,28 +1,13 @@
 package com.jpkm.gaslockin.data
 
-import com.google.firebase.Firebase
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.GenerateContentResponse
-import com.google.firebase.ai.type.GenerativeBackend
-import com.google.firebase.ai.type.RequestOptions
 import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-class FirebaseAiExtractionService {
-
-    private val model by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = MODEL_NAME,
-            generationConfig = generationConfig {
-                temperature = 0.2f
-                responseMimeType = "application/json"
-            },
-            requestOptions = RequestOptions(timeoutInMillis = REQUEST_TIMEOUT_MILLIS)
-        )
-    }
+class FirebaseAiExtractionService(
+    private val router: FirebaseAiModelRouter = FirebaseAiModelRouter()
+) {
 
     suspend fun extractUnits(
         courseTitle: String,
@@ -39,16 +24,26 @@ class FirebaseAiExtractionService {
         val runPastPaperPass = slides.isNotEmpty() && pastPapers.isNotEmpty()
         val totalSteps = sourceFiles.size + if (runPastPaperPass) pastPapers.size else 0
 
+        val primarySession = router.newPrimarySession()
+        val fastSession = router.newFastSession()
+
         val collected = mutableListOf<ExtractedUnitDraft>()
         sourceFiles.forEachIndexed { idx, material ->
-            onProgress("Reading file ${idx + 1} of $totalSteps: ${material.displayName}...")
+            onProgress(
+                "Reading file ${idx + 1} of $totalSteps: ${material.displayName} (${primarySession.currentPreferredModel})..."
+            )
             val prepared = DocumentExtractor.prepareMaterial(material)
             val promptContent = content {
                 text(buildSingleFileExtractionPrompt(courseTitle, material, slides.isEmpty()))
                 attachPreparedMaterial(prepared)
             }
 
-            val response = generateWithSingleRetry { model.generateContent(promptContent) }
+            val (_, response) = router.generateJsonWithFallback(
+                session = primarySession,
+                temperature = 0.2f,
+                promptContent = promptContent,
+                onStatus = onProgress
+            )
             val rawText = response.text
                 ?: throw IllegalStateException("Gemini returned no text for '${material.displayName}'. Please tap Retry.")
             val fileUnits = UnitExtractionParser.parseExtractedUnitsJson(
@@ -59,7 +54,7 @@ class FirebaseAiExtractionService {
 
             val hasMoreSteps = idx < sourceFiles.lastIndex || runPastPaperPass
             if (hasMoreSteps) {
-                delay(INTER_REQUEST_DELAY_MILLIS)
+                delay(FirebaseAiModelRouter.INTER_REQUEST_DELAY_MILLIS)
             }
         }
 
@@ -70,7 +65,9 @@ class FirebaseAiExtractionService {
         if (runPastPaperPass && renumbered.isNotEmpty()) {
             pastPapers.forEachIndexed { pIdx, paper ->
                 val stepNum = sourceFiles.size + pIdx + 1
-                onProgress("Checking past paper $stepNum of $totalSteps: ${paper.displayName}...")
+                onProgress(
+                    "Checking past paper $stepNum of $totalSteps: ${paper.displayName} (${fastSession.currentPreferredModel})..."
+                )
                 val preparedPaper = DocumentExtractor.prepareMaterial(paper)
                 val unitListText = renumbered.joinToString("\n") { "${it.code}: ${it.name}" }
                 val paperPrompt = content {
@@ -78,7 +75,12 @@ class FirebaseAiExtractionService {
                     attachPreparedMaterial(preparedPaper)
                 }
 
-                val response = generateWithSingleRetry { model.generateContent(paperPrompt) }
+                val (_, response) = router.generateJsonWithFallback(
+                    session = fastSession,
+                    temperature = 0.1f,
+                    promptContent = paperPrompt,
+                    onStatus = onProgress
+                )
                 val rawText = response.text.orEmpty()
                 val matches = UnitExtractionParser.parsePastPaperWeightsJson(rawText)
 
@@ -100,45 +102,12 @@ class FirebaseAiExtractionService {
                 }
 
                 if (pIdx < pastPapers.lastIndex) {
-                    delay(INTER_REQUEST_DELAY_MILLIS)
+                    delay(FirebaseAiModelRouter.INTER_REQUEST_DELAY_MILLIS)
                 }
             }
         }
 
         renumbered
-    }
-
-    private fun com.google.firebase.ai.type.Content.Builder.attachPreparedMaterial(
-        item: PreparedMaterial
-    ) {
-        val kindLabel = if (item.kind == MaterialKind.SLIDE) "SLIDE DECK" else "PAST PAPER"
-        text("\n=== $kindLabel: ${item.displayName} ===")
-        when (item) {
-            is PreparedMaterial.BinaryInline -> inlineData(item.bytes, item.mimeType)
-            is PreparedMaterial.ExtractedText -> text(item.text)
-        }
-    }
-
-    private suspend fun generateWithSingleRetry(
-        block: suspend () -> GenerateContentResponse
-    ): GenerateContentResponse {
-        try {
-            return block()
-        } catch (firstError: Exception) {
-            val msg = (firstError.localizedMessage ?: firstError.javaClass.simpleName).lowercase()
-            val shouldRetry = msg.contains("429") ||
-                msg.contains("quota") ||
-                msg.contains("rate") ||
-                msg.contains("timeout") ||
-                msg.contains("allotted time") ||
-                msg.contains("high demand") ||
-                msg.contains("overloaded") ||
-                msg.contains("503") ||
-                msg.contains("unavailable")
-            if (!shouldRetry) throw firstError
-            delay(RETRY_DELAY_MILLIS)
-            return block()
-        }
     }
 
     private fun buildSingleFileExtractionPrompt(
@@ -208,10 +177,7 @@ class FirebaseAiExtractionService {
     }
 
     companion object {
-        // Use Gemini 3.6 Flash for better free-tier availability under high demand.
-        const val MODEL_NAME = "gemini-3.6-flash"
-        private const val REQUEST_TIMEOUT_MILLIS = 240_000L
-        private const val INTER_REQUEST_DELAY_MILLIS = 1_500L
-        private const val RETRY_DELAY_MILLIS = 5_000L
+        val MODEL_NAME: String
+            get() = FirebaseAiModelRouter.PRIMARY_MODELS.first()
     }
 }
