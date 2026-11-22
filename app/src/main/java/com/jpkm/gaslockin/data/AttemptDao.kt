@@ -17,6 +17,12 @@ interface AttemptDao {
     @Query("SELECT runId FROM attempts WHERE courseId = 1 AND kind = :kind ORDER BY createdAtMillis DESC, id DESC LIMIT 1")
     suspend fun getLatestRunId(kind: String): String?
 
+    @Query("SELECT * FROM attempts WHERE courseId = 1 AND unitId = :unitId AND status = 'GRADED' ORDER BY createdAtMillis ASC, id ASC")
+    suspend fun getGradedAttemptsForUnit(unitId: Long): List<AttemptEntity>
+
+    @Insert
+    suspend fun insertAttempt(attempt: AttemptEntity): Long
+
     @Insert
     suspend fun insertAll(attempts: List<AttemptEntity>): List<Long>
 

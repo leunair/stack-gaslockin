@@ -19,6 +19,12 @@ interface StudyPlanDao {
     @Insert
     suspend fun insertPlanDays(days: List<PlanDayEntity>): List<Long>
 
+    @Query("UPDATE plan_days SET isCompleted = :isCompleted WHERE id = :dayId")
+    suspend fun updatePlanDayCompleted(dayId: Long, isCompleted: Boolean)
+
+    @Query("UPDATE plan_days SET isCompleted = :isCompleted WHERE planId = :planId AND unitId = :unitId")
+    suspend fun updateUnitPlanDaysCompleted(planId: Long, unitId: Long, isCompleted: Boolean)
+
     @Query("DELETE FROM plan_days WHERE courseId = 1")
     suspend fun deleteAllPlanDays()
 

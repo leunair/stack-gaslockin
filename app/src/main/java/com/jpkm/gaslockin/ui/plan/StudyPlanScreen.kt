@@ -54,6 +54,7 @@ import kotlin.math.roundToInt
 fun StudyPlanScreen(
     viewModel: StudyPlanViewModel,
     onBack: () -> Unit,
+    onContinueToTeachingSession: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -330,15 +331,15 @@ fun StudyPlanScreen(
                 }
             }
 
-            // Placeholder for Step 7
+            // Step 7 navigation
             Button(
-                onClick = {},
+                onClick = onContinueToTeachingSession,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
-                enabled = false
+                enabled = uiState.activePlan != null && !uiState.isGenerating
             ) {
-                Text("Step 7: Teaching Session (Coming Next)")
+                Text("Continue to Step 7: Teaching Session")
             }
         }
     }
@@ -532,7 +533,26 @@ private fun PlanTaskRow(item: PlanDayEntity) {
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium
             )
-            TreatmentBadge(treatment = item.treatment, minutes = item.plannedMinutes)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (item.isCompleted) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Text(
+                            text = "Done",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+                TreatmentBadge(treatment = item.treatment, minutes = item.plannedMinutes)
+            }
         }
         Text(
             text = "Why: ${item.reason}",

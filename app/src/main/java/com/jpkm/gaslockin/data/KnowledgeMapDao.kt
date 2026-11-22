@@ -16,6 +16,9 @@ interface KnowledgeMapDao {
     suspend fun getAllSnapshot(): List<KnowledgeMapEntryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: KnowledgeMapEntryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<KnowledgeMapEntryEntity>)
 
     @Query("DELETE FROM knowledge_map_entries WHERE courseId = 1")

@@ -19,6 +19,8 @@ import com.jpkm.gaslockin.ui.scorecard.ScorecardScreen
 import com.jpkm.gaslockin.ui.scorecard.ScorecardViewModel
 import com.jpkm.gaslockin.ui.setup.CourseSetupScreen
 import com.jpkm.gaslockin.ui.setup.CourseSetupViewModel
+import com.jpkm.gaslockin.ui.teaching.TeachingSessionScreen
+import com.jpkm.gaslockin.ui.teaching.TeachingSessionViewModel
 import com.jpkm.gaslockin.ui.theme.GasLockInTheme
 import com.jpkm.gaslockin.ui.units.UnitConfirmationScreen
 import com.jpkm.gaslockin.ui.units.UnitConfirmationViewModel
@@ -29,7 +31,8 @@ private enum class AppStep {
     DIAGNOSTIC_TEST,
     SCORE_PREDICTION,
     SCORECARD,
-    STUDY_PLAN
+    STUDY_PLAN,
+    TEACHING_SESSION
 }
 
 class MainActivity : ComponentActivity() {
@@ -101,7 +104,18 @@ class MainActivity : ComponentActivity() {
                         )
                         StudyPlanScreen(
                             viewModel = studyPlanViewModel,
-                            onBack = { currentStep = AppStep.SCORECARD }
+                            onBack = { currentStep = AppStep.SCORECARD },
+                            onContinueToTeachingSession = { currentStep = AppStep.TEACHING_SESSION }
+                        )
+                    }
+
+                    AppStep.TEACHING_SESSION -> {
+                        val teachingViewModel: TeachingSessionViewModel = viewModel(
+                            factory = TeachingSessionViewModel.factory(applicationContext)
+                        )
+                        TeachingSessionScreen(
+                            viewModel = teachingViewModel,
+                            onBack = { currentStep = AppStep.STUDY_PLAN }
                         )
                     }
                 }
