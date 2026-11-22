@@ -130,7 +130,11 @@ class FirebaseAiExtractionService {
                 msg.contains("quota") ||
                 msg.contains("rate") ||
                 msg.contains("timeout") ||
-                msg.contains("allotted time")
+                msg.contains("allotted time") ||
+                msg.contains("high demand") ||
+                msg.contains("overloaded") ||
+                msg.contains("503") ||
+                msg.contains("unavailable")
             if (!shouldRetry) throw firstError
             delay(RETRY_DELAY_MILLIS)
             return block()
@@ -204,8 +208,8 @@ class FirebaseAiExtractionService {
     }
 
     companion object {
-        // Firebase AI Logic routes gemini-3.7-flash to gemini-3.8-flash on Gemini Developer API.
-        const val MODEL_NAME = "gemini-3.8-flash"
+        // Use Gemini 3.6 Flash for better free-tier availability under high demand.
+        const val MODEL_NAME = "gemini-3.6-flash"
         private const val REQUEST_TIMEOUT_MILLIS = 240_000L
         private const val INTER_REQUEST_DELAY_MILLIS = 1_500L
         private const val RETRY_DELAY_MILLIS = 5_000L
