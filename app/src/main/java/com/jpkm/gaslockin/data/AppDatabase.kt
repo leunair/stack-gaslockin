@@ -14,9 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UnitEntity::class,
         AttemptEntity::class,
         CalibrationRecordEntity::class,
-        KnowledgeMapEntryEntity::class
+        KnowledgeMapEntryEntity::class,
+        PlanEntity::class,
+        PlanDayEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,6 +27,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun attemptDao(): AttemptDao
     abstract fun calibrationDao(): CalibrationDao
     abstract fun knowledgeMapDao(): KnowledgeMapDao
+    abstract fun studyPlanDao(): StudyPlanDao
 
     companion object {
         @Volatile
@@ -131,6 +134,55 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `study_plans` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `courseId` INTEGER NOT NULL,
+                        `generatedAtMillis` INTEGER NOT NULL,
+                        `examDateUtcMillis` INTEGER NOT NULL,
+                        `daysUntilExam` INTEGER NOT NULL,
+                        `dailyStudyHours` REAL NOT NULL,
+                        `hoursAvailable` REAL NOT NULL,
+                        `hoursRequiredFullDepth` REAL NOT NULL,
+                        `compressedBestCaseHours` REAL NOT NULL,
+                        `compressedUpperHours` REAL NOT NULL,
+                        `fitVerdict` TEXT NOT NULL,
+                        `deliveryMode` TEXT NOT NULL,
+                        `recommendationNote` TEXT NOT NULL,
+                        `totalUnits` INTEGER NOT NULL,
+                        `plannedUnitsCount` INTEGER NOT NULL,
+                        `pendingUnitsCount` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `plan_days` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `planId` INTEGER NOT NULL,
+                        `courseId` INTEGER NOT NULL,
+                        `dayOffsetFromExam` INTEGER NOT NULL,
+                        `studyDateUtcMillis` INTEGER NOT NULL,
+                        `dayLabel` TEXT NOT NULL,
+                        `unitId` INTEGER,
+                        `unitCode` TEXT NOT NULL,
+                        `unitName` TEXT NOT NULL,
+                        `priorityRank` INTEGER NOT NULL,
+                        `treatment` TEXT NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `completionTask` TEXT NOT NULL,
+                        `plannedMinutes` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -138,7 +190,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "gas_lockin.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

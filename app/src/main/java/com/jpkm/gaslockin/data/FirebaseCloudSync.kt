@@ -171,6 +171,60 @@ class FirebaseCloudSync {
             uid
         }
 
+    suspend fun syncStudyPlan(plan: PlanEntity, days: List<PlanDayEntity>): String =
+        withContext(Dispatchers.IO) {
+            val uid = ensureSignedInUid()
+            val planDocRef = firestore
+                .collection("users")
+                .document(uid)
+                .collection("courses")
+                .document("course_1")
+                .collection("plans")
+                .document("active")
+
+            val planPayload = mapOf(
+                "generatedAtMillis" to plan.generatedAtMillis.coerceAtLeast(0L),
+                "examDateUtcMillis" to plan.examDateUtcMillis.coerceAtLeast(0L),
+                "daysUntilExam" to plan.daysUntilExam,
+                "dailyStudyHours" to plan.dailyStudyHours.coerceIn(0.5, 24.0),
+                "hoursAvailable" to plan.hoursAvailable.coerceAtLeast(0.0),
+                "hoursRequiredFullDepth" to plan.hoursRequiredFullDepth.coerceAtLeast(0.0),
+                "compressedBestCaseHours" to plan.compressedBestCaseHours.coerceAtLeast(0.0),
+                "compressedUpperHours" to plan.compressedUpperHours.coerceAtLeast(0.0),
+                "fitVerdict" to plan.fitVerdict,
+                "deliveryMode" to plan.deliveryMode,
+                "recommendationNote" to plan.recommendationNote.trim().ifEmpty { "Study plan generated." }.take(500),
+                "totalUnits" to plan.totalUnits.coerceAtLeast(0),
+                "plannedUnitsCount" to plan.plannedUnitsCount.coerceAtLeast(0),
+                "pendingUnitsCount" to plan.pendingUnitsCount.coerceAtLeast(0)
+            )
+            planDocRef.set(planPayload).awaitResult()
+
+            val daysCollection = planDocRef.collection("days")
+            val dayDocs = days.associate { day ->
+                val docId = "d_${day.sortOrder}"
+                val payload = mapOf(
+                    "dayOffsetFromExam" to day.dayOffsetFromExam.coerceAtLeast(0),
+                    "studyDateUtcMillis" to day.studyDateUtcMillis.coerceAtLeast(0L),
+                    "dayLabel" to day.dayLabel.trim().ifEmpty { "D-0" }.take(30),
+                    "unitId" to day.unitId?.coerceAtLeast(0L),
+                    "unitCode" to day.unitCode.take(20),
+                    "unitName" to day.unitName.trim().ifEmpty { "Study Task" }.take(250),
+                    "priorityRank" to day.priorityRank.coerceAtLeast(0),
+                    "treatment" to day.treatment,
+                    "reason" to day.reason.trim().ifEmpty { "Scheduled from diagnostic profile." }.take(400),
+                    "completionTask" to day.completionTask.trim().ifEmpty { "Complete assigned task." }.take(400),
+                    "plannedMinutes" to day.plannedMinutes.coerceAtLeast(0),
+                    "isCompleted" to day.isCompleted,
+                    "sortOrder" to day.sortOrder.coerceAtLeast(0)
+                )
+                docId to payload
+            }
+
+            replaceCollectionInBatches(daysCollection, dayDocs)
+            uid
+        }
+
     private suspend fun replaceCollectionInBatches(
         collection: CollectionReference,
         desiredDocs: Map<String, Map<String, Any?>>

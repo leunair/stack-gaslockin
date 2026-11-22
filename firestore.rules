@@ -61,6 +61,55 @@ rules_version = '2';
 //   - averageConfidence: number (required, 0.0..5.0) - mean confidence rating across run items
 //   - createdAtMillis: number (required, >= 0) - creation epoch millis
 //
+// Collection: users/{uid}/courses/{courseId}/knowledgeMap
+// Document ID: {entryId} (app currently uses "u_{unitId}")
+// Fields:
+//   - unitId: int (required, >= 0) - syllabus unit identifier
+//   - unitCode: string (required, size 0..20) - syllabus unit code
+//   - unitName: string (required, non-empty, size 1..250) - syllabus unit name
+//   - masteryStatus: string (required, enum ['SOLID', 'SHAKY', 'NONE', 'UNTESTED']) - mastery tier
+//   - diagnosticAccuracy: number or null (optional/nullable, 0.0..1.0 when non-null) - overall accuracy
+//   - mcqAccuracy: number or null (optional/nullable, 0.0..1.0 when non-null) - MCQ accuracy
+//   - fillBlankAccuracy: number or null (optional/nullable, 0.0..1.0 when non-null) - fill-blank accuracy
+//   - shortAnswerAccuracy: number or null (optional/nullable, 0.0..1.0 when non-null) - short-answer accuracy
+//   - attemptCount: int (required, >= 0) - number of graded attempts for unit
+//   - updatedAtMillis: number (required, >= 0) - last update epoch millis
+//
+// Collection: users/{uid}/courses/{courseId}/plans
+// Document ID: {planId} (app currently uses "active")
+// Fields:
+//   - generatedAtMillis: number (required, >= 0) - plan generation epoch millis
+//   - examDateUtcMillis: number (required, >= 0) - UTC midnight millis for exam date
+//   - daysUntilExam: int (required, -3650..3650) - days remaining until exam (negative if overdue)
+//   - dailyStudyHours: number (required, 0.5..24.0) - learner daily study hours budget
+//   - hoursAvailable: number (required, >= 0.0) - total available study hours before exam
+//   - hoursRequiredFullDepth: number (required, >= 0.0) - hours needed for full-depth plan
+//   - compressedBestCaseHours: number (required, >= 0.0) - minimum compressed plan hours
+//   - compressedUpperHours: number (required, >= 0.0) - upper compressed plan hours
+//   - fitVerdict: string (required, enum ['ALLOWED', 'OVER_80_PERCENT', 'CANNOT_FIT']) - time-fit verdict
+//   - deliveryMode: string (required, enum ['NORMAL', 'COMPRESSED', 'SHALLOW_PASS', 'LEARNER_OVERRIDE']) - active mode
+//   - recommendationNote: string (required, non-empty, size 1..500) - planner guidance note
+//   - totalUnits: int (required, >= 0) - total syllabus units count
+//   - plannedUnitsCount: int (required, >= 0) - scheduled units count
+//   - pendingUnitsCount: int (required, >= 0) - deferred/pending units count
+//
+// Collection: users/{uid}/courses/{courseId}/plans/{planId}/days
+// Document ID: {dayId} (app currently uses "d_{sortOrder}")
+// Fields:
+//   - dayOffsetFromExam: int (required, >= 0) - non-negative day offset from exam
+//   - studyDateUtcMillis: number (required, >= 0) - UTC midnight millis for scheduled study day
+//   - dayLabel: string (required, non-empty, size 1..30) - display label (e.g., "D-3")
+//   - unitId: int or null (optional/nullable, >= 0 when non-null) - target syllabus unit identifier
+//   - unitCode: string (required, size 0..20) - syllabus unit code
+//   - unitName: string (required, non-empty, size 1..250) - syllabus unit or task name
+//   - priorityRank: int (required, >= 0) - task priority ranking
+//   - treatment: string (required, enum ['TEACH', 'VERIFY', 'COLD_QUIZ', 'RETRIEVAL_REVIEW', 'EXAM_SIM', 'PENDING_TIME_LIMIT']) - study treatment
+//   - reason: string (required, non-empty, size 1..400) - scheduling rationale
+//   - completionTask: string (required, non-empty, size 1..400) - actionable completion criterion
+//   - plannedMinutes: int (required, >= 0) - planned duration in minutes
+//   - isCompleted: bool (required) - whether day task is completed
+//   - sortOrder: int (required, >= 0) - display sort position
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -106,6 +155,13 @@ service cloud.firestore {
     // Validate a non-negative int or float (rejects negative values and NaN)
     function isValidNonNegativeNumber(value) {
       return value is number && value >= 0;
+    }
+
+    // Validate an optional/nullable normalized fraction in [0.0, 1.0] (rejects NaN)
+    function isValidOptionalFraction(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is number && data[field] >= 0.0 && data[field] <= 1.0);
     }
 
     // Validate a single material display name element
@@ -300,6 +356,133 @@ service cloud.firestore {
         isValidNonNegativeNumber(data.createdAtMillis);
     }
 
+    function isValidKnowledgeMapEntry(data) {
+      let requiredKnowledgeMapFields = [
+        'unitId',
+        'unitCode',
+        'unitName',
+        'masteryStatus',
+        'attemptCount',
+        'updatedAtMillis'
+      ];
+      let allowedKnowledgeMapFields = [
+        'unitId',
+        'unitCode',
+        'unitName',
+        'masteryStatus',
+        'diagnosticAccuracy',
+        'mcqAccuracy',
+        'fillBlankAccuracy',
+        'shortAnswerAccuracy',
+        'attemptCount',
+        'updatedAtMillis'
+      ];
+      return hasRequiredFields(data, requiredKnowledgeMapFields) &&
+        hasOnlyAllowedFields(data, allowedKnowledgeMapFields) &&
+        isValidNonNegativeInt(data.unitId) &&
+        isValidString(data.unitCode, 0, 20) &&
+        isValidString(data.unitName, 1, 250) &&
+        data.masteryStatus is string &&
+        data.masteryStatus in ['SOLID', 'SHAKY', 'NONE', 'UNTESTED'] &&
+        isValidOptionalFraction(data, 'diagnosticAccuracy') &&
+        isValidOptionalFraction(data, 'mcqAccuracy') &&
+        isValidOptionalFraction(data, 'fillBlankAccuracy') &&
+        isValidOptionalFraction(data, 'shortAnswerAccuracy') &&
+        isValidNonNegativeInt(data.attemptCount) &&
+        isValidNonNegativeNumber(data.updatedAtMillis);
+    }
+
+    function isValidPlan(data) {
+      let planFields = [
+        'generatedAtMillis',
+        'examDateUtcMillis',
+        'daysUntilExam',
+        'dailyStudyHours',
+        'hoursAvailable',
+        'hoursRequiredFullDepth',
+        'compressedBestCaseHours',
+        'compressedUpperHours',
+        'fitVerdict',
+        'deliveryMode',
+        'recommendationNote',
+        'totalUnits',
+        'plannedUnitsCount',
+        'pendingUnitsCount'
+      ];
+      return hasRequiredFields(data, planFields) &&
+        hasOnlyAllowedFields(data, planFields) &&
+        isValidNonNegativeNumber(data.generatedAtMillis) &&
+        isValidNonNegativeNumber(data.examDateUtcMillis) &&
+        data.daysUntilExam is int &&
+        data.daysUntilExam >= -3650 &&
+        data.daysUntilExam <= 3650 &&
+        data.dailyStudyHours is number &&
+        data.dailyStudyHours >= 0.5 &&
+        data.dailyStudyHours <= 24.0 &&
+        isValidNonNegativeNumber(data.hoursAvailable) &&
+        isValidNonNegativeNumber(data.hoursRequiredFullDepth) &&
+        isValidNonNegativeNumber(data.compressedBestCaseHours) &&
+        isValidNonNegativeNumber(data.compressedUpperHours) &&
+        data.fitVerdict is string &&
+        data.fitVerdict in ['ALLOWED', 'OVER_80_PERCENT', 'CANNOT_FIT'] &&
+        data.deliveryMode is string &&
+        data.deliveryMode in ['NORMAL', 'COMPRESSED', 'SHALLOW_PASS', 'LEARNER_OVERRIDE'] &&
+        isValidString(data.recommendationNote, 1, 500) &&
+        isValidNonNegativeInt(data.totalUnits) &&
+        isValidNonNegativeInt(data.plannedUnitsCount) &&
+        isValidNonNegativeInt(data.pendingUnitsCount);
+    }
+
+    function isValidPlanDay(data) {
+      let requiredPlanDayFields = [
+        'dayOffsetFromExam',
+        'studyDateUtcMillis',
+        'dayLabel',
+        'unitCode',
+        'unitName',
+        'priorityRank',
+        'treatment',
+        'reason',
+        'completionTask',
+        'plannedMinutes',
+        'isCompleted',
+        'sortOrder'
+      ];
+      let allowedPlanDayFields = [
+        'dayOffsetFromExam',
+        'studyDateUtcMillis',
+        'dayLabel',
+        'unitId',
+        'unitCode',
+        'unitName',
+        'priorityRank',
+        'treatment',
+        'reason',
+        'completionTask',
+        'plannedMinutes',
+        'isCompleted',
+        'sortOrder'
+      ];
+      return hasRequiredFields(data, requiredPlanDayFields) &&
+        hasOnlyAllowedFields(data, allowedPlanDayFields) &&
+        isValidNonNegativeInt(data.dayOffsetFromExam) &&
+        isValidNonNegativeNumber(data.studyDateUtcMillis) &&
+        isValidString(data.dayLabel, 1, 30) &&
+        (!('unitId' in data) ||
+          data.unitId == null ||
+          isValidNonNegativeInt(data.unitId)) &&
+        isValidString(data.unitCode, 0, 20) &&
+        isValidString(data.unitName, 1, 250) &&
+        isValidNonNegativeInt(data.priorityRank) &&
+        data.treatment is string &&
+        data.treatment in ['TEACH', 'VERIFY', 'COLD_QUIZ', 'RETRIEVAL_REVIEW', 'EXAM_SIM', 'PENDING_TIME_LIMIT'] &&
+        isValidString(data.reason, 1, 400) &&
+        isValidString(data.completionTask, 1, 400) &&
+        isValidNonNegativeInt(data.plannedMinutes) &&
+        data.isCompleted is bool &&
+        isValidNonNegativeInt(data.sortOrder);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -329,6 +512,27 @@ service cloud.firestore {
         allow create: if isOwner(uid) && isValidCalibration(request.resource.data);
         allow update: if isOwner(uid) && isValidCalibration(request.resource.data);
         allow delete: if isOwner(uid);
+      }
+
+      match /knowledgeMap/{entryId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidKnowledgeMapEntry(request.resource.data);
+        allow update: if isOwner(uid) && isValidKnowledgeMapEntry(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /plans/{planId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidPlan(request.resource.data);
+        allow update: if isOwner(uid) && isValidPlan(request.resource.data);
+        allow delete: if isOwner(uid);
+
+        match /days/{dayId} {
+          allow read: if isOwner(uid);
+          allow create: if isOwner(uid) && isValidPlanDay(request.resource.data);
+          allow update: if isOwner(uid) && isValidPlanDay(request.resource.data);
+          allow delete: if isOwner(uid);
+        }
       }
     }
 

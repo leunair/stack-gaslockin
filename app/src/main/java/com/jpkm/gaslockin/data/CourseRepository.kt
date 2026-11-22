@@ -17,6 +17,7 @@ class CourseRepository(
     private val attemptDao: AttemptDao? = null,
     private val calibrationDao: CalibrationDao? = null,
     private val knowledgeMapDao: KnowledgeMapDao? = null,
+    private val studyPlanDao: StudyPlanDao? = null,
     private val extractionService: FirebaseAiExtractionService = FirebaseAiExtractionService(),
     private val diagnosticService: FirebaseAiDiagnosticService = FirebaseAiDiagnosticService(),
     private val cloudSync: FirebaseCloudSync = FirebaseCloudSync()
@@ -453,6 +454,71 @@ class CourseRepository(
         cloudSync.syncKnowledgeMap(entries)
     }
 
+    suspend fun getCourseSnapshot(): CourseEntity? = withContext(Dispatchers.IO) {
+        courseDao.getCourseSnapshot()
+    }
+
+    suspend fun getLatestStudyPlan(): Pair<PlanEntity, List<PlanDayEntity>>? =
+        withContext(Dispatchers.IO) {
+            val planDao = requireStudyPlanDao()
+            val plan = planDao.getLatestPlan() ?: return@withContext null
+            val days = planDao.getPlanDays(plan.id)
+            plan to days
+        }
+
+    suspend fun generateAndSaveStudyPlanLocal(
+        dailyStudyHours: Double,
+        useLearnerOverride: Boolean = false
+    ): GeneratedStudyPlan = withContext(Dispatchers.IO) {
+        val course = courseDao.getCourseSnapshot()
+            ?: throw IllegalStateException("Please save your course and exam date in Step 1 first.")
+        val units = getConfirmedUnitsSnapshot()
+        if (units.isEmpty()) {
+            throw IllegalStateException("Please confirm your syllabus units in Step 2 first.")
+        }
+
+        val knowledgeMapEntries = ensureKnowledgeMapEntries(units)
+        val generated = StudyPlanGenerator.generatePlan(
+            units = units,
+            knowledgeMapEntries = knowledgeMapEntries,
+            examDateUtcMillis = course.examDateUtcMillis,
+            todayUtcMidnight = todayUtcMidnightMillis(),
+            dailyStudyHours = dailyStudyHours,
+            useLearnerOverride = useLearnerOverride
+        )
+
+        val (savedPlan, savedDays) = requireStudyPlanDao().replaceActivePlan(
+            plan = generated.plan,
+            days = generated.days
+        )
+        generated.copy(plan = savedPlan, days = savedDays)
+    }
+
+    suspend fun syncActiveStudyPlan(): String = withContext(Dispatchers.IO) {
+        val latest = getLatestStudyPlan()
+            ?: throw IllegalStateException("Build a study plan before syncing.")
+        cloudSync.syncStudyPlan(latest.first, latest.second)
+    }
+
+    private suspend fun ensureKnowledgeMapEntries(units: List<UnitEntity>): List<KnowledgeMapEntryEntity> {
+        val kmDao = knowledgeMapDao
+        val existing = kmDao?.getAllSnapshot().orEmpty()
+        if (existing.size == units.size && existing.map { it.unitId }.toSet() == units.map { it.id }.toSet()) {
+            return existing
+        }
+        val latestAttempts = attemptDao?.let { dao ->
+            val runId = dao.getLatestRunId(AttemptKind.DIAGNOSTIC)
+            if (runId != null) {
+                dao.getAttemptsByRunSnapshot(runId).filter { it.status == AttemptStatus.GRADED }
+            } else {
+                emptyList()
+            }
+        }.orEmpty()
+        val built = ScorecardUtils.buildKnowledgeMapEntries(units = units, gradedAttempts = latestAttempts)
+        kmDao?.replaceAll(built)
+        return built
+    }
+
     private fun requireAttemptDao(): AttemptDao {
         return requireNotNull(attemptDao) { "AttemptDao is required for diagnostic operations." }
     }
@@ -463,6 +529,10 @@ class CourseRepository(
 
     private fun requireKnowledgeMapDao(): KnowledgeMapDao {
         return requireNotNull(knowledgeMapDao) { "KnowledgeMapDao is required for knowledge map operations." }
+    }
+
+    private fun requireStudyPlanDao(): StudyPlanDao {
+        return requireNotNull(studyPlanDao) { "StudyPlanDao is required for study plan operations." }
     }
 
     private fun queryDisplayName(uri: Uri): String? {

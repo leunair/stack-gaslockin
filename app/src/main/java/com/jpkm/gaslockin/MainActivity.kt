@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jpkm.gaslockin.ui.diagnostic.DiagnosticTestScreen
 import com.jpkm.gaslockin.ui.diagnostic.DiagnosticTestViewModel
+import com.jpkm.gaslockin.ui.plan.StudyPlanScreen
+import com.jpkm.gaslockin.ui.plan.StudyPlanViewModel
 import com.jpkm.gaslockin.ui.prediction.ScorePredictionScreen
 import com.jpkm.gaslockin.ui.prediction.ScorePredictionViewModel
 import com.jpkm.gaslockin.ui.scorecard.ScorecardScreen
@@ -26,7 +28,8 @@ private enum class AppStep {
     UNIT_CONFIRMATION,
     DIAGNOSTIC_TEST,
     SCORE_PREDICTION,
-    SCORECARD
+    SCORECARD,
+    STUDY_PLAN
 }
 
 class MainActivity : ComponentActivity() {
@@ -88,7 +91,17 @@ class MainActivity : ComponentActivity() {
                         ScorecardScreen(
                             viewModel = scorecardViewModel,
                             onBack = { currentStep = AppStep.SCORE_PREDICTION },
-                            onContinueToStudyPlan = {}
+                            onContinueToStudyPlan = { currentStep = AppStep.STUDY_PLAN }
+                        )
+                    }
+
+                    AppStep.STUDY_PLAN -> {
+                        val studyPlanViewModel: StudyPlanViewModel = viewModel(
+                            factory = StudyPlanViewModel.factory(applicationContext)
+                        )
+                        StudyPlanScreen(
+                            viewModel = studyPlanViewModel,
+                            onBack = { currentStep = AppStep.SCORECARD }
                         )
                     }
                 }
