@@ -11,6 +11,12 @@ data class ExtractedUnitDraft(
     val weightBasis: String?
 )
 
+data class PastPaperWeightMatch(
+    val code: String,
+    val weight: Int,
+    val basis: String?
+)
+
 object UnitExtractionParser {
 
     fun parseExtractedUnitsJson(
@@ -77,6 +83,68 @@ object UnitExtractionParser {
         }
 
         return result
+    }
+
+    fun parsePastPaperWeightsJson(rawText: String): List<PastPaperWeightMatch> {
+        val cleaned = stripMarkdownFences(rawText)
+        if (cleaned.isEmpty()) return emptyList()
+
+        val jsonArray = extractNamedOrBareArray(cleaned, "weights") ?: return emptyList()
+        val matches = mutableListOf<PastPaperWeightMatch>()
+
+        for (i in 0 until jsonArray.length()) {
+            val item = jsonArray.optJSONObject(i) ?: continue
+            val code = item.optString("code", "").trim()
+            if (code.isEmpty()) continue
+
+            val weight = when {
+                !item.isNull("past_paper_weight") -> item.optInt("past_paper_weight", -1)
+                !item.isNull("pastPaperWeight") -> item.optInt("pastPaperWeight", -1)
+                else -> -1
+            }
+            if (weight <= 0) continue
+
+            val rawBasis = item.optString("weight_basis", "")
+                .ifBlank { item.optString("weightBasis", "") }
+                .trim()
+            val basis = rawBasis.takeIf { it.isNotEmpty() && it != "null" }?.take(300)
+
+            matches.add(
+                PastPaperWeightMatch(
+                    code = code.take(20),
+                    weight = weight,
+                    basis = basis
+                )
+            )
+        }
+
+        return matches
+    }
+
+    private fun extractNamedOrBareArray(cleaned: String, fieldName: String): JSONArray? {
+        return try {
+            when {
+                cleaned.startsWith("{") -> JSONObject(cleaned).optJSONArray(fieldName)
+                cleaned.startsWith("[") -> JSONArray(cleaned)
+                else -> {
+                    val objStart = cleaned.indexOf('{')
+                    val objEnd = cleaned.lastIndexOf('}')
+                    if (objStart >= 0 && objEnd > objStart) {
+                        JSONObject(cleaned.substring(objStart, objEnd + 1)).optJSONArray(fieldName)
+                    } else {
+                        val arrStart = cleaned.indexOf('[')
+                        val arrEnd = cleaned.lastIndexOf(']')
+                        if (arrStart >= 0 && arrEnd > arrStart) {
+                            JSONArray(cleaned.substring(arrStart, arrEnd + 1))
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun extractUnitsArray(cleaned: String): JSONArray {

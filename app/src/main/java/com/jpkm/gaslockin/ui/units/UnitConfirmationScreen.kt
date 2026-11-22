@@ -128,7 +128,8 @@ fun UnitConfirmationScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Reading your real slides & past papers with Gemini (may take 10–30s on free tier)...",
+                            text = uiState.extractionProgressText
+                                ?: "Reading your files one by one with Gemini...",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

@@ -80,7 +80,9 @@ class CourseRepository(
         courseDao.deleteMaterialById(material.id)
     }
 
-    suspend fun extractUnitsFromSavedMaterials(): Int = withContext(Dispatchers.IO) {
+    suspend fun extractUnitsFromSavedMaterials(
+        onProgress: (String) -> Unit = {}
+    ): Int = withContext(Dispatchers.IO) {
         val course = courseDao.getCourseSnapshot()
             ?: throw IllegalStateException("Please save your course name and exam date in Step 1 first.")
         val materials = courseDao.getMaterialsSnapshot()
@@ -90,7 +92,7 @@ class CourseRepository(
 
         try {
             cloudSync.ensureSignedInUid()
-            val drafts = extractionService.extractUnits(course.title, materials)
+            val drafts = extractionService.extractUnits(course.title, materials, onProgress)
             val entities = drafts.mapIndexed { index, draft ->
                 UnitEntity(
                     courseId = CourseEntity.SINGLE_COURSE_ID,

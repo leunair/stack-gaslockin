@@ -20,6 +20,7 @@ data class UnitConfirmationUiState(
     val hasPastPapers: Boolean = false,
     val units: List<UnitEntity> = emptyList(),
     val isExtracting: Boolean = false,
+    val extractionProgressText: String? = null,
     val isConfirming: Boolean = false,
     val isSyncedToCloud: Boolean = false,
     val statusMessage: String? = null,
@@ -68,16 +69,20 @@ class UnitConfirmationViewModel(
             _uiState.update {
                 it.copy(
                     isExtracting = true,
+                    extractionProgressText = "Preparing your files...",
                     isSyncedToCloud = false,
                     statusMessage = null,
                     errorMessage = null
                 )
             }
             try {
-                val count = repository.extractUnitsFromSavedMaterials()
+                val count = repository.extractUnitsFromSavedMaterials { progress ->
+                    _uiState.update { it.copy(extractionProgressText = progress) }
+                }
                 _uiState.update {
                     it.copy(
                         isExtracting = false,
+                        extractionProgressText = null,
                         statusMessage = "Extracted $count syllabus unit(s) from your uploaded materials. Review or edit them below, then confirm."
                     )
                 }
@@ -85,6 +90,7 @@ class UnitConfirmationViewModel(
                 _uiState.update {
                     it.copy(
                         isExtracting = false,
+                        extractionProgressText = null,
                         errorMessage = formatFriendlyError(e)
                     )
                 }

@@ -25,7 +25,7 @@ sealed class PreparedMaterial {
 }
 
 object DocumentExtractor {
-    const val MAX_INLINE_BYTES = 18 * 1024 * 1024L
+    const val MAX_INLINE_BYTES = 14 * 1024 * 1024L
     private const val MAX_TEXT_CHARS = 120_000
 
     private val SLIDE_PATH_REGEX = Regex("""^ppt/slides/slide(\d+)\.xml$""")
@@ -76,7 +76,7 @@ object DocumentExtractor {
 
         if (file.length() > MAX_INLINE_BYTES) {
             throw IOException(
-                "'${material.displayName}' is larger than 18 MB, which exceeds the free-tier upload limit. Please split or compress the PDF."
+                "'${material.displayName}' is larger than 14 MB (which becomes >20 MB after encoding). Please split or compress this PDF."
             )
         }
 
