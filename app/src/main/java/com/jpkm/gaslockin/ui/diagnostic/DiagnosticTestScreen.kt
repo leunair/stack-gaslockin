@@ -45,6 +45,7 @@ import com.jpkm.gaslockin.data.QuestionFormat
 fun DiagnosticTestScreen(
     viewModel: DiagnosticTestViewModel,
     onBack: () -> Unit,
+    onContinueToPrediction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -114,7 +115,8 @@ fun DiagnosticTestScreen(
                 DiagnosticPhase.SETUP -> SetupContent(
                     uiState = uiState,
                     onSelectPreset = viewModel::selectPreset,
-                    onStart = viewModel::startDiagnostic
+                    onStart = viewModel::startDiagnostic,
+                    onContinueToPrediction = onContinueToPrediction
                 )
 
                 DiagnosticPhase.GENERATING -> GeneratingContent(
@@ -136,6 +138,7 @@ fun DiagnosticTestScreen(
                 DiagnosticPhase.COMPLETED -> CompletedContent(
                     uiState = uiState,
                     onRetrySync = viewModel::retryGradeAndSync,
+                    onContinueToPrediction = onContinueToPrediction,
                     onStartAnother = viewModel::startNewDiagnostic
                 )
             }
@@ -147,7 +150,8 @@ fun DiagnosticTestScreen(
 private fun SetupContent(
     uiState: DiagnosticTestUiState,
     onSelectPreset: (DiagnosticPreset) -> Unit,
-    onStart: () -> Unit
+    onStart: () -> Unit,
+    onContinueToPrediction: () -> Unit
 ) {
     Text(
         text = "Test what you already know before studying. Questions come strictly from your uploaded slides and are source-checked before the timer starts.",
@@ -180,12 +184,22 @@ private fun SetupContent(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer
             )
         ) {
-            Text(
-                text = "Latest diagnostic completed ($completedCount questions saved; score remains hidden until Step 4).",
+            Column(
                 modifier = Modifier.padding(14.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Latest diagnostic completed ($completedCount questions saved; score remains hidden until Step 4).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Button(
+                    onClick = onContinueToPrediction,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Continue to Step 4: Score Prediction")
+                }
+            }
         }
     }
 
@@ -535,6 +549,7 @@ private fun GradingContent() {
 private fun CompletedContent(
     uiState: DiagnosticTestUiState,
     onRetrySync: () -> Unit,
+    onContinueToPrediction: () -> Unit,
     onStartAnother: () -> Unit
 ) {
     Card(
@@ -608,13 +623,13 @@ private fun CompletedContent(
     }
 
     Button(
-        onClick = {},
+        onClick = onContinueToPrediction,
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp),
-        enabled = false
+        enabled = uiState.runId != null
     ) {
-        Text("Step 4: Score Prediction (Coming Next)")
+        Text("Continue to Step 4: Score Prediction")
     }
 
     OutlinedButton(

@@ -114,6 +114,31 @@ class FirebaseCloudSync {
         uid
     }
 
+    suspend fun syncCalibrationRecord(record: CalibrationRecordEntity): String =
+        withContext(Dispatchers.IO) {
+            val uid = ensureSignedInUid()
+            val safeRunId = record.runId.take(80).ifEmpty { "calibration_1" }
+            val calibrationRef = firestore
+                .collection("users")
+                .document(uid)
+                .collection("courses")
+                .document("course_1")
+                .collection("calibrations")
+                .document(safeRunId)
+
+            val payload = mapOf(
+                "runId" to safeRunId,
+                "predictedScore" to record.predictedScore.coerceIn(0, 100),
+                "actualScore" to record.actualScore.coerceIn(0, 100),
+                "calibrationGap" to record.calibrationGap.coerceIn(-100, 100),
+                "averageConfidence" to record.averageConfidence.coerceIn(0.0, 5.0),
+                "createdAtMillis" to record.createdAtMillis.coerceAtLeast(0L)
+            )
+            calibrationRef.set(payload).awaitResult()
+
+            uid
+        }
+
     private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { cont ->
         addOnSuccessListener { result ->
             if (cont.isActive) cont.resume(result)

@@ -51,6 +51,16 @@ rules_version = '2';
 //   - createdAtMillis: number (required, >= 0) - creation epoch millis
 //   - completedAtMillis: number or null (optional/nullable, >= 0 when non-null) - completion epoch millis
 //
+// Collection: users/{uid}/courses/{courseId}/calibrations
+// Document ID: {calibrationId} (app currently uses runId)
+// Fields:
+//   - runId: string (required, non-empty, size 1..80) - diagnostic or session run identifier
+//   - predictedScore: int (required, 0..100) - student's predicted percentage score
+//   - actualScore: int (required, 0..100) - graded actual percentage score
+//   - calibrationGap: int (required, -100..100) - calibration gap percentage points
+//   - averageConfidence: number (required, 0.0..5.0) - mean confidence rating across run items
+//   - createdAtMillis: number (required, >= 0) - creation epoch millis
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -263,6 +273,33 @@ service cloud.firestore {
           isValidNonNegativeNumber(data.completedAtMillis));
     }
 
+    function isValidCalibration(data) {
+      let calibrationFields = [
+        'runId',
+        'predictedScore',
+        'actualScore',
+        'calibrationGap',
+        'averageConfidence',
+        'createdAtMillis'
+      ];
+      return hasRequiredFields(data, calibrationFields) &&
+        hasOnlyAllowedFields(data, calibrationFields) &&
+        isValidString(data.runId, 1, 80) &&
+        data.predictedScore is int &&
+        data.predictedScore >= 0 &&
+        data.predictedScore <= 100 &&
+        data.actualScore is int &&
+        data.actualScore >= 0 &&
+        data.actualScore <= 100 &&
+        data.calibrationGap is int &&
+        data.calibrationGap >= -100 &&
+        data.calibrationGap <= 100 &&
+        data.averageConfidence is number &&
+        data.averageConfidence >= 0.0 &&
+        data.averageConfidence <= 5.0 &&
+        isValidNonNegativeNumber(data.createdAtMillis);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -284,6 +321,13 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && isValidAttempt(request.resource.data);
         allow update: if isOwner(uid) && isValidAttempt(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /calibrations/{calibrationId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidCalibration(request.resource.data);
+        allow update: if isOwner(uid) && isValidCalibration(request.resource.data);
         allow delete: if isOwner(uid);
       }
     }

@@ -15,6 +15,7 @@ class CourseRepository(
     private val courseDao: CourseDao,
     private val unitDao: UnitDao,
     private val attemptDao: AttemptDao? = null,
+    private val calibrationDao: CalibrationDao? = null,
     private val extractionService: FirebaseAiExtractionService = FirebaseAiExtractionService(),
     private val diagnosticService: FirebaseAiDiagnosticService = FirebaseAiDiagnosticService(),
     private val cloudSync: FirebaseCloudSync = FirebaseCloudSync()
@@ -367,8 +368,57 @@ class CourseRepository(
             gradedAttempts to uid
         }
 
+    suspend fun getCalibrationForRun(runId: String): CalibrationRecordEntity? =
+        withContext(Dispatchers.IO) {
+            requireCalibrationDao().getByRunId(runId)
+        }
+
+    suspend fun saveAndSyncScorePrediction(
+        runId: String,
+        predictedScore: Int
+    ): Pair<CalibrationRecordEntity, String> = withContext(Dispatchers.IO) {
+        val dao = requireAttemptDao()
+        val calibDao = requireCalibrationDao()
+
+        calibDao.getByRunId(runId)?.let { existing ->
+            val uid = cloudSync.syncCalibrationRecord(existing)
+            return@withContext existing to uid
+        }
+
+        val attempts = dao.getAttemptsByRunSnapshot(runId)
+        if (attempts.isEmpty()) {
+            throw IllegalStateException("No diagnostic test attempts found to calibrate.")
+        }
+        if (attempts.any { it.status != AttemptStatus.GRADED }) {
+            throw IllegalStateException("Finish grading your diagnostic test before predicting your score.")
+        }
+
+        val clampedPrediction = predictedScore.coerceIn(0, 100)
+        val actualScore = CalibrationUtils.computeActualScorePercent(attempts)
+        val gap = CalibrationUtils.computeCalibrationGap(clampedPrediction, actualScore)
+        val avgConfidence = CalibrationUtils.computeAverageConfidence(attempts)
+
+        val record = CalibrationRecordEntity(
+            courseId = CourseEntity.SINGLE_COURSE_ID,
+            runId = runId,
+            predictedScore = clampedPrediction,
+            actualScore = actualScore,
+            calibrationGap = gap,
+            averageConfidence = avgConfidence,
+            createdAtMillis = System.currentTimeMillis()
+        )
+        val rowId = calibDao.insert(record)
+        val savedRecord = record.copy(id = rowId)
+        val uid = cloudSync.syncCalibrationRecord(savedRecord)
+        savedRecord to uid
+    }
+
     private fun requireAttemptDao(): AttemptDao {
         return requireNotNull(attemptDao) { "AttemptDao is required for diagnostic operations." }
+    }
+
+    private fun requireCalibrationDao(): CalibrationDao {
+        return requireNotNull(calibrationDao) { "CalibrationDao is required for calibration operations." }
     }
 
     private fun queryDisplayName(uri: Uri): String? {

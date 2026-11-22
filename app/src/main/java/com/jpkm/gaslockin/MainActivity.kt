@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jpkm.gaslockin.ui.diagnostic.DiagnosticTestScreen
 import com.jpkm.gaslockin.ui.diagnostic.DiagnosticTestViewModel
+import com.jpkm.gaslockin.ui.prediction.ScorePredictionScreen
+import com.jpkm.gaslockin.ui.prediction.ScorePredictionViewModel
 import com.jpkm.gaslockin.ui.setup.CourseSetupScreen
 import com.jpkm.gaslockin.ui.setup.CourseSetupViewModel
 import com.jpkm.gaslockin.ui.theme.GasLockInTheme
@@ -20,7 +22,8 @@ import com.jpkm.gaslockin.ui.units.UnitConfirmationViewModel
 private enum class AppStep {
     COURSE_SETUP,
     UNIT_CONFIRMATION,
-    DIAGNOSTIC_TEST
+    DIAGNOSTIC_TEST,
+    SCORE_PREDICTION
 }
 
 class MainActivity : ComponentActivity() {
@@ -59,7 +62,18 @@ class MainActivity : ComponentActivity() {
                         )
                         DiagnosticTestScreen(
                             viewModel = diagnosticViewModel,
-                            onBack = { currentStep = AppStep.UNIT_CONFIRMATION }
+                            onBack = { currentStep = AppStep.UNIT_CONFIRMATION },
+                            onContinueToPrediction = { currentStep = AppStep.SCORE_PREDICTION }
+                        )
+                    }
+
+                    AppStep.SCORE_PREDICTION -> {
+                        val predictionViewModel: ScorePredictionViewModel = viewModel(
+                            factory = ScorePredictionViewModel.factory(applicationContext)
+                        )
+                        ScorePredictionScreen(
+                            viewModel = predictionViewModel,
+                            onBack = { currentStep = AppStep.DIAGNOSTIC_TEST }
                         )
                     }
                 }

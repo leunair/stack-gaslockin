@@ -8,14 +8,21 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [CourseEntity::class, MaterialEntity::class, UnitEntity::class, AttemptEntity::class],
-    version = 3,
+    entities = [
+        CourseEntity::class,
+        MaterialEntity::class,
+        UnitEntity::class,
+        AttemptEntity::class,
+        CalibrationRecordEntity::class
+    ],
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun courseDao(): CourseDao
     abstract fun unitDao(): UnitDao
     abstract fun attemptDao(): AttemptDao
+    abstract fun calibrationDao(): CalibrationDao
 
     companion object {
         @Volatile
@@ -80,6 +87,25 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `calibration_records` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `courseId` INTEGER NOT NULL,
+                        `runId` TEXT NOT NULL,
+                        `predictedScore` INTEGER NOT NULL,
+                        `actualScore` INTEGER NOT NULL,
+                        `calibrationGap` INTEGER NOT NULL,
+                        `averageConfidence` REAL NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -87,7 +113,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "gas_lockin.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
