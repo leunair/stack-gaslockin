@@ -15,6 +15,8 @@ import com.jpkm.gaslockin.ui.plan.StudyPlanScreen
 import com.jpkm.gaslockin.ui.plan.StudyPlanViewModel
 import com.jpkm.gaslockin.ui.prediction.ScorePredictionScreen
 import com.jpkm.gaslockin.ui.prediction.ScorePredictionViewModel
+import com.jpkm.gaslockin.ui.retake.RetakeScreen
+import com.jpkm.gaslockin.ui.retake.RetakeViewModel
 import com.jpkm.gaslockin.ui.scorecard.ScorecardScreen
 import com.jpkm.gaslockin.ui.scorecard.ScorecardViewModel
 import com.jpkm.gaslockin.ui.session.ForceModeContractScreen
@@ -38,7 +40,8 @@ private enum class AppStep {
     STUDY_PLAN,
     TEACHING_SESSION,
     FORCE_MODE_CONTRACT,
-    IN_APP_SESSION
+    IN_APP_SESSION,
+    RETAKE_RESULT
 }
 
 class MainActivity : ComponentActivity() {
@@ -49,6 +52,7 @@ class MainActivity : ComponentActivity() {
             GasLockInTheme {
                 var currentStep by rememberSaveable { mutableStateOf(AppStep.COURSE_SETUP) }
                 var activeSessionId by rememberSaveable { mutableStateOf<Long?>(null) }
+                var retakeReturnStep by rememberSaveable { mutableStateOf(AppStep.FORCE_MODE_CONTRACT) }
 
                 when (currentStep) {
                     AppStep.COURSE_SETUP -> {
@@ -137,6 +141,10 @@ class MainActivity : ComponentActivity() {
                             onStartInAppSession = { sessionId ->
                                 activeSessionId = sessionId
                                 currentStep = AppStep.IN_APP_SESSION
+                            },
+                            onContinueToRetake = {
+                                retakeReturnStep = AppStep.FORCE_MODE_CONTRACT
+                                currentStep = AppStep.RETAKE_RESULT
                             }
                         )
                     }
@@ -148,7 +156,22 @@ class MainActivity : ComponentActivity() {
                         InAppSessionScreen(
                             viewModel = inAppSessionViewModel,
                             sessionId = activeSessionId,
-                            onBackToContract = { currentStep = AppStep.FORCE_MODE_CONTRACT }
+                            onBackToContract = { currentStep = AppStep.FORCE_MODE_CONTRACT },
+                            onContinueToRetake = {
+                                retakeReturnStep = AppStep.IN_APP_SESSION
+                                currentStep = AppStep.RETAKE_RESULT
+                            }
+                        )
+                    }
+
+                    AppStep.RETAKE_RESULT -> {
+                        val retakeViewModel: RetakeViewModel = viewModel(
+                            factory = RetakeViewModel.factory(applicationContext)
+                        )
+                        RetakeScreen(
+                            viewModel = retakeViewModel,
+                            onBack = { currentStep = retakeReturnStep },
+                            onBackToCourseSetup = { currentStep = AppStep.COURSE_SETUP }
                         )
                     }
                 }

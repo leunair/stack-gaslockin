@@ -205,6 +205,59 @@ class CourseRepository(
         dao.getAttemptsByRunSnapshot(runId)
     }
 
+    suspend fun getLatestRetakeAttempts(): List<AttemptEntity> = withContext(Dispatchers.IO) {
+        val dao = requireAttemptDao()
+        val runId = dao.getLatestRunId(AttemptKind.RETAKE) ?: return@withContext emptyList()
+        dao.getAttemptsByRunSnapshot(runId)
+    }
+
+    suspend fun generateRetakeRun(
+        onProgress: (String) -> Unit = {}
+    ): List<AttemptEntity> = withContext(Dispatchers.IO) {
+        val dao = requireAttemptDao()
+        val course = courseDao.getCourseSnapshot()
+            ?: throw IllegalStateException("Please save your course in Step 1 first.")
+        val materials = courseDao.getMaterialsSnapshot()
+        if (materials.isEmpty()) {
+            throw IllegalStateException("Please upload your course slides in Step 1 first.")
+        }
+        val confirmedUnits = getConfirmedUnitsSnapshot()
+        if (confirmedUnits.isEmpty()) {
+            throw IllegalStateException("Please confirm your syllabus units in Step 2 first.")
+        }
+
+        val diagnosticAttempts = getLatestDiagnosticAttempts()
+        val priorRetakes = getLatestRetakeAttempts()
+        val planned = RetakeUtils.selectRetakeItems(
+            diagnosticAttempts = diagnosticAttempts,
+            units = confirmedUnits,
+            materials = materials,
+            maxQuestions = 6
+        )
+
+        val previousPromptsByUnitCode = (diagnosticAttempts + priorRetakes)
+            .filter { it.unitCode.isNotBlank() && it.prompt.isNotBlank() }
+            .groupBy({ it.unitCode.trim() }, { it.prompt.trim().take(180) })
+
+        val runId = "retake_${UUID.randomUUID().toString().take(8)}_${System.currentTimeMillis()}"
+        val timeLimitSeconds = (planned.size * 90).coerceAtLeast(300)
+
+        cloudSync.ensureSignedInUid()
+        val draftedAttempts = diagnosticService.generateAndValidateRetake(
+            courseTitle = course.title,
+            runId = runId,
+            plannedItems = planned,
+            previousPromptsByUnitCode = previousPromptsByUnitCode,
+            timeLimitSeconds = timeLimitSeconds,
+            onProgress = onProgress
+        )
+
+        val insertedIds = dao.insertAll(draftedAttempts)
+        draftedAttempts.mapIndexed { index, attempt ->
+            attempt.copy(id = insertedIds.getOrElse(index) { attempt.id })
+        }
+    }
+
     suspend fun generateDiagnosticRun(
         preset: DiagnosticPreset,
         onProgress: (String) -> Unit = {}
@@ -279,26 +332,70 @@ class CourseRepository(
                 return@withContext currentAttempts to uid
             }
 
-            val now = System.currentTimeMillis()
-            val completedAttempts = currentAttempts.map { attempt ->
-                if (attempt.status == AttemptStatus.PENDING) {
-                    attempt.copy(
-                        studentAnswer = attempt.studentAnswer ?: "",
-                        confidenceBeforeAnswer = attempt.confidenceBeforeAnswer ?: 1,
-                        status = AttemptStatus.ANSWERED,
-                        completedAtMillis = attempt.completedAtMillis ?: now
-                    )
-                } else {
-                    attempt
-                }
-            }
-
+            val completedAttempts = markPendingAttemptsAsAnswered(currentAttempts)
             val gradedAttempts = gradeAttemptsBatch(courseTitle, completedAttempts)
 
             dao.updateAttempts(gradedAttempts)
             val uid = cloudSync.syncDiagnosticAttempts(gradedAttempts)
             gradedAttempts to uid
         }
+
+    suspend fun gradeAndSyncRetakeRun(runId: String): Pair<List<AttemptEntity>, String> =
+        withContext(Dispatchers.IO) {
+            val dao = requireAttemptDao()
+            val kmDao = requireKnowledgeMapDao()
+            val courseTitle = courseDao.getCourseSnapshot()?.title.orEmpty().ifBlank { "Course" }
+            val currentAttempts = dao.getAttemptsByRunSnapshot(runId)
+            if (currentAttempts.isEmpty()) {
+                throw IllegalStateException("No retake questions were found for this run.")
+            }
+
+            val gradedAttempts = if (currentAttempts.all {
+                    it.status == AttemptStatus.GRADED && it.isCorrect != null && it.scoreFraction != null
+                }
+            ) {
+                currentAttempts
+            } else {
+                val completedAttempts = markPendingAttemptsAsAnswered(currentAttempts)
+                val graded = gradeAttemptsBatch(courseTitle, completedAttempts)
+                dao.updateAttempts(graded)
+                graded
+            }
+
+            val unitsById = getConfirmedUnitsSnapshot().associateBy { it.id }
+            for (unitId in gradedAttempts.map { it.unitId }.distinct()) {
+                val unit = unitsById[unitId] ?: continue
+                val unitGradedAttempts = dao.getGradedAttemptsForUnit(unitId)
+                val updatedEntry = TeachingSessionParser.recomputeUnitKnowledgeMapEntry(
+                    unit = unit,
+                    gradedAttemptsForUnit = unitGradedAttempts
+                )
+                kmDao.upsert(updatedEntry)
+            }
+
+            val uid = cloudSync.syncDiagnosticAttempts(gradedAttempts)
+            val allEntries = kmDao.getAllSnapshot()
+            if (allEntries.isNotEmpty()) {
+                cloudSync.syncKnowledgeMap(allEntries)
+            }
+            gradedAttempts to uid
+        }
+
+    private fun markPendingAttemptsAsAnswered(attempts: List<AttemptEntity>): List<AttemptEntity> {
+        val now = System.currentTimeMillis()
+        return attempts.map { attempt ->
+            if (attempt.status == AttemptStatus.PENDING) {
+                attempt.copy(
+                    studentAnswer = attempt.studentAnswer ?: "",
+                    confidenceBeforeAnswer = attempt.confidenceBeforeAnswer ?: 1,
+                    status = AttemptStatus.ANSWERED,
+                    completedAtMillis = attempt.completedAtMillis ?: now
+                )
+            } else {
+                attempt
+            }
+        }
+    }
 
     private suspend fun gradeAttemptsBatch(
         courseTitle: String,

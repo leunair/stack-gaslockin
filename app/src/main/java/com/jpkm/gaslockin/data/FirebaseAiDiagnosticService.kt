@@ -18,9 +18,47 @@ class FirebaseAiDiagnosticService(
         plannedItems: List<PlannedDiagnosticItem>,
         timeLimitSeconds: Int,
         onProgress: (String) -> Unit = {}
+    ): List<AttemptEntity> = generateAndValidateRun(
+        courseTitle = courseTitle,
+        runId = runId,
+        kind = AttemptKind.DIAGNOSTIC,
+        seedPrefix = "q",
+        plannedItems = plannedItems,
+        timeLimitSeconds = timeLimitSeconds,
+        previousPromptsByUnitCode = emptyMap(),
+        onProgress = onProgress
+    )
+
+    suspend fun generateAndValidateRetake(
+        courseTitle: String,
+        runId: String,
+        plannedItems: List<PlannedDiagnosticItem>,
+        previousPromptsByUnitCode: Map<String, List<String>>,
+        timeLimitSeconds: Int,
+        onProgress: (String) -> Unit = {}
+    ): List<AttemptEntity> = generateAndValidateRun(
+        courseTitle = courseTitle,
+        runId = runId,
+        kind = AttemptKind.RETAKE,
+        seedPrefix = "r",
+        plannedItems = plannedItems,
+        timeLimitSeconds = timeLimitSeconds,
+        previousPromptsByUnitCode = previousPromptsByUnitCode,
+        onProgress = onProgress
+    )
+
+    private suspend fun generateAndValidateRun(
+        courseTitle: String,
+        runId: String,
+        kind: String,
+        seedPrefix: String,
+        plannedItems: List<PlannedDiagnosticItem>,
+        timeLimitSeconds: Int,
+        previousPromptsByUnitCode: Map<String, List<String>>,
+        onProgress: (String) -> Unit
     ): List<AttemptEntity> = withContext(Dispatchers.IO) {
         require(plannedItems.isNotEmpty()) {
-            "At least one confirmed syllabus unit is required to create a diagnostic test."
+            "At least one confirmed syllabus unit is required to create questions."
         }
 
         val groupedByMaterial = linkedMapOf<Long, MutableList<PlannedDiagnosticItem>>()
@@ -43,9 +81,12 @@ class FirebaseAiDiagnosticService(
             val initialDrafts = generateDraftsForMaterial(
                 session = generationSession,
                 courseTitle = courseTitle,
+                kind = kind,
+                runId = runId,
                 material = material,
                 prepared = prepared,
                 items = itemsInFile,
+                previousPromptsByUnitCode = previousPromptsByUnitCode,
                 rejectionNotes = emptyMap(),
                 onProgress = onProgress
             )
@@ -97,9 +138,12 @@ class FirebaseAiDiagnosticService(
                 val retryDrafts = generateDraftsForMaterial(
                     session = generationSession,
                     courseTitle = courseTitle,
+                    kind = kind,
+                    runId = runId,
                     material = material,
                     prepared = prepared,
                     items = retryTargets,
+                    previousPromptsByUnitCode = previousPromptsByUnitCode,
                     rejectionNotes = rejectionNotes,
                     onProgress = onProgress
                 )
@@ -153,7 +197,7 @@ class FirebaseAiDiagnosticService(
             AttemptEntity(
                 courseId = CourseEntity.SINGLE_COURSE_ID,
                 runId = runId,
-                kind = AttemptKind.DIAGNOSTIC,
+                kind = kind,
                 unitId = unit.id,
                 unitCode = unit.code,
                 unitName = unit.name,
@@ -167,7 +211,7 @@ class FirebaseAiDiagnosticService(
                 sourceReference = draft.sourceReference,
                 isValidated = true,
                 validationNote = entry.validationNote,
-                seed = "$runId-q${idx + 1}",
+                seed = "$runId-$seedPrefix${idx + 1}".take(100),
                 timeLimitSeconds = timeLimitSeconds,
                 status = AttemptStatus.PENDING,
                 createdAtMillis = now
@@ -235,14 +279,27 @@ class FirebaseAiDiagnosticService(
     private suspend fun generateDraftsForMaterial(
         session: StickyModelFallback<GenerateContentResponse>,
         courseTitle: String,
+        kind: String,
+        runId: String,
         material: MaterialEntity,
         prepared: PreparedMaterial,
         items: List<PlannedDiagnosticItem>,
+        previousPromptsByUnitCode: Map<String, List<String>>,
         rejectionNotes: Map<String, String>,
         onProgress: (String) -> Unit
     ): List<GeneratedQuestionDraft> {
         val promptContent = content {
-            text(buildGenerationPrompt(courseTitle, material, items, rejectionNotes))
+            text(
+                buildGenerationPrompt(
+                    courseTitle = courseTitle,
+                    kind = kind,
+                    runId = runId,
+                    material = material,
+                    items = items,
+                    previousPromptsByUnitCode = previousPromptsByUnitCode,
+                    rejectionNotes = rejectionNotes
+                )
+            )
             attachPreparedMaterial(prepared)
         }
         val (_, response) = router.generateJsonWithFallback(
@@ -295,21 +352,49 @@ class FirebaseAiDiagnosticService(
 
     private fun buildGenerationPrompt(
         courseTitle: String,
+        kind: String,
+        runId: String,
         material: MaterialEntity,
         items: List<PlannedDiagnosticItem>,
+        previousPromptsByUnitCode: Map<String, List<String>>,
         rejectionNotes: Map<String, String>
     ): String {
+        val isRetake = kind == AttemptKind.RETAKE
         val targetsText = items.joinToString("\n") { item ->
+            val priorText = if (isRetake) {
+                val priors = previousPromptsByUnitCode[item.unit.code].orEmpty()
+                if (priors.isNotEmpty()) {
+                    " | Prior question(s) NOT to repeat: ${priors.joinToString(" ; ").take(350)}"
+                } else {
+                    ""
+                }
+            } else {
+                ""
+            }
             val retryReason = rejectionNotes[item.unit.code]?.let { " | Previous issue to fix: $it" }.orEmpty()
-            "- unit_code=${item.unit.code} | unit_name=\"${item.unit.name}\" | source=\"${item.unit.sourceReference}\" | requested_format=${item.format}$retryReason"
+            "- unit_code=${item.unit.code} | unit_name=\"${item.unit.name}\" | source=\"${item.unit.sourceReference}\" | requested_format=${item.format}$priorText$retryReason"
         }
 
+        val retakeDirective = if (isRetake) {
+            """
+            NEW-SEED RETAKE RULES (seed=$runId):
+            - Test the SAME core syllabus concepts at the SAME fixed exam difficulty (NEVER make questions easier).
+            - Use FRESH numbers, DIFFERENT scenarios/examples, and DIFFERENT wording from any prior question(s) listed above.
+            """.trimIndent()
+        } else {
+            ""
+        }
+
+        val roleLabel = if (isRetake) "new-seed exam retake author" else "diagnostic test author"
+
         return """
-            You are an academic diagnostic test author for the university course "$courseTitle".
-            Generate EXACTLY ONE diagnostic question for EACH target syllabus unit below using ONLY the attached uploaded file "${material.displayName}".
+            You are an academic $roleLabel for the university course "$courseTitle".
+            Generate EXACTLY ONE question for EACH target syllabus unit below using ONLY the attached uploaded file "${material.displayName}".
 
             Targets:
             $targetsText
+
+            $retakeDirective
 
             Strict Rules:
             1. Source-bound ONLY: Every question and its correct answer MUST be 100% answerable from facts, formulas, definitions, or examples explicitly present in the attached file "${material.displayName}". Do NOT rely on outside facts not taught in this file.

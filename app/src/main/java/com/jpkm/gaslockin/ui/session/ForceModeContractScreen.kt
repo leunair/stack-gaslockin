@@ -59,6 +59,7 @@ fun ForceModeContractScreen(
     viewModel: ForceModeContractViewModel,
     onBack: () -> Unit,
     onStartInAppSession: (Long) -> Unit = {},
+    onContinueToRetake: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -407,6 +408,16 @@ fun ForceModeContractScreen(
                 enabled = !uiState.isSaving && uiState.targetSummaryDraft.isNotBlank()
             ) {
                 Text("Start Step 9: In-App Focus Session")
+            }
+
+            OutlinedButton(
+                onClick = onContinueToRetake,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                enabled = !uiState.isSaving
+            ) {
+                Text("Skip to Step 10: Retake Result")
             }
         }
     }

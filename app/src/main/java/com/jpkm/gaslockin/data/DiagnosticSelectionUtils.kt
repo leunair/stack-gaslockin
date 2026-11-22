@@ -107,7 +107,7 @@ object DiagnosticSelectionUtils {
         return "%02d:%02d".format(minutes, seconds)
     }
 
-    private fun assignFormats(count: Int): List<String> {
+    internal fun assignFormats(count: Int): List<String> {
         return when (count) {
             0 -> emptyList()
             1 -> listOf(QuestionFormat.MULTIPLE_CHOICE)
