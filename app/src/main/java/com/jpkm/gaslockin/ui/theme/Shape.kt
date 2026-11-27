@@ -37,6 +37,11 @@ data class GasLockInSemanticColors(
     val activeContainer: Color,
     val onActiveContainer: Color,
     val cobaltAccent: Color,
+    val heroGradientStart: Color,
+    val heroGradientEnd: Color,
+    val onHero: Color,
+    val secondaryBadgeContainer: Color,
+    val onSecondaryBadgeContainer: Color,
     val cardBorder: Color
 )
 
@@ -53,6 +58,11 @@ val LightGasLockInSemanticColors = GasLockInSemanticColors(
     activeContainer = LightActiveContainer,
     onActiveContainer = LightOnActiveContainer,
     cobaltAccent = CobaltAccent,
+    heroGradientStart = LightHeroGradientStart,
+    heroGradientEnd = LightHeroGradientEnd,
+    onHero = Color.White,
+    secondaryBadgeContainer = LightSecondaryBadgeContainer,
+    onSecondaryBadgeContainer = LightOnSecondaryBadgeContainer,
     cardBorder = LightCardBorder
 )
 
@@ -69,6 +79,11 @@ val DarkGasLockInSemanticColors = GasLockInSemanticColors(
     activeContainer = DarkActiveContainer,
     onActiveContainer = DarkOnActiveContainer,
     cobaltAccent = DarkPrimary,
+    heroGradientStart = DarkHeroGradientStart,
+    heroGradientEnd = DarkHeroGradientEnd,
+    onHero = Color.White,
+    secondaryBadgeContainer = DarkSecondaryBadgeContainer,
+    onSecondaryBadgeContainer = DarkOnSecondaryBadgeContainer,
     cardBorder = DarkCardBorder
 )
 

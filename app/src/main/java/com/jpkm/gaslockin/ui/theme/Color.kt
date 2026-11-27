@@ -74,8 +74,8 @@ val DarkOutlineVariant = Color(0xFF2D4061)
 
 val DarkPrimary = Color(0xFFB4C5FF)
 val DarkOnPrimary = Color(0xFF002B7A)
-val DarkPrimaryContainer = Color(0xFF1D4ED8)
-val DarkOnPrimaryContainer = Color(0xFFDBE1FF)
+val DarkPrimaryContainer = Color(0xFF2563EB)
+val DarkOnPrimaryContainer = Color(0xFFFFFFFF)
 val DarkInversePrimary = Color(0xFF004AC6)
 
 val DarkSecondary = Color(0xFFC3C0FF)
@@ -110,6 +110,11 @@ val LightActiveContainer = Color(0xFFDBE1FF)
 val LightOnActiveContainer = Color(0xFF003EA8)
 val CobaltAccent = Color(0xFF2563EB)
 
+val LightHeroGradientStart = Color(0xFF004AC6)
+val LightHeroGradientEnd = Color(0xFF4B41E1)
+val LightSecondaryBadgeContainer = Color(0xFFE2DFFF)
+val LightOnSecondaryBadgeContainer = Color(0xFF3323CC)
+
 val LightCardBorder = Color(0xFFE2E8F0)
 
 val DarkMasteryContainer = Color(0xFF0B3B2B)
@@ -123,5 +128,10 @@ val DarkOnUrgentContainer = Color(0xFFFCA5A5)
 
 val DarkActiveContainer = Color(0xFF172B59)
 val DarkOnActiveContainer = Color(0xFFB4C5FF)
+
+val DarkHeroGradientStart = Color(0xFF143A8F)
+val DarkHeroGradientEnd = Color(0xFF2B2287)
+val DarkSecondaryBadgeContainer = Color(0xFF282266)
+val DarkOnSecondaryBadgeContainer = Color(0xFFD8D5FF)
 
 val DarkCardBorder = Color(0xFF283A57)

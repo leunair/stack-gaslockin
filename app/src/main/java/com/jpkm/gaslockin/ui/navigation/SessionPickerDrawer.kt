@@ -143,7 +143,7 @@ fun SessionPickerDrawerContent(
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     ),
                     contentPadding = PaddingValues(horizontal = 18.dp)
                 ) {
@@ -426,7 +426,7 @@ private fun ThemeModeSelector(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                 color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimary
+                                    MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 }
@@ -442,10 +442,11 @@ private fun ThemeModeSelector(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CourseHeaderCard(uiState: SessionPickerUiState) {
+    val semantic = MaterialTheme.gasLockInColors
     val headerBrush = Brush.linearGradient(
         colors = listOf(
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.secondary
+            semantic.heroGradientStart,
+            semantic.heroGradientEnd
         )
     )
     val countdownLabel = when (val days = uiState.daysUntilExam) {
@@ -529,12 +530,12 @@ private fun ActiveFocusLockBanner(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.gasLockInColors.cobaltAccent
+                    color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
                         text = "ACTIVE LOCK",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -558,8 +559,8 @@ private fun ActiveFocusLockBanner(
                     .height(42.dp),
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.gasLockInColors.cobaltAccent,
-                    contentColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             ) {
                 Icon(

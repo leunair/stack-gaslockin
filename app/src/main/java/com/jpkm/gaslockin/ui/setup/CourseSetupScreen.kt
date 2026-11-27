@@ -373,8 +373,8 @@ fun CourseSetupScreen(
                         shape = CircleShape,
                         enabled = !uiState.isImportingFiles,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.16f),
-                            contentColor = MaterialTheme.colorScheme.secondary
+                            containerColor = MaterialTheme.gasLockInColors.secondaryBadgeContainer,
+                            contentColor = MaterialTheme.gasLockInColors.onSecondaryBadgeContainer
                         ),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp)
@@ -533,8 +533,8 @@ private fun MaterialItemRow(
     val semantic = MaterialTheme.gasLockInColors
     val isSlide = material.kind == MaterialKind.SLIDE
     val kindLabel = if (isSlide) "Slide" else "Past paper"
-    val kindBg = if (isSlide) semantic.activeContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f)
-    val kindFg = if (isSlide) semantic.onActiveContainer else MaterialTheme.colorScheme.secondary
+    val kindBg = if (isSlide) semantic.activeContainer else semantic.secondaryBadgeContainer
+    val kindFg = if (isSlide) semantic.onActiveContainer else semantic.onSecondaryBadgeContainer
 
     val (statusLabel, statusBg, statusFg) = when (material.extractionStatus) {
         ExtractionStatus.EXTRACTED -> Triple(

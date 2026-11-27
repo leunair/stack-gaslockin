@@ -5,25 +5,32 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,7 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -47,7 +53,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jpkm.gaslockin.data.ActiveTeachingSession
@@ -58,6 +66,14 @@ import com.jpkm.gaslockin.data.MasteryStatus
 import com.jpkm.gaslockin.data.QuestionFormat
 import com.jpkm.gaslockin.data.ScorecardUtils
 import com.jpkm.gaslockin.data.TeachingTaskOutcome
+import com.jpkm.gaslockin.ui.components.GasLockInBannerTone
+import com.jpkm.gaslockin.ui.components.GasLockInCard
+import com.jpkm.gaslockin.ui.components.GasLockInPillBadge
+import com.jpkm.gaslockin.ui.components.GasLockInPrimaryButton
+import com.jpkm.gaslockin.ui.components.GasLockInStatusBanner
+import com.jpkm.gaslockin.ui.components.GasLockInTintedCard
+import com.jpkm.gaslockin.ui.components.GasLockInTonalButton
+import com.jpkm.gaslockin.ui.theme.gasLockInColors
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,6 +94,7 @@ fun TeachingSessionScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -85,11 +102,16 @@ fun TeachingSessionScreen(
                 ),
                 title = {
                     Column {
-                        Text("Step 7: Teaching Session")
+                        Text(
+                            text = "Step 7 • Teaching Session",
+                            style = MaterialTheme.typography.titleLarge
+                        )
                         Text(
                             text = uiState.courseTitle.ifBlank { "Course" },
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -118,17 +140,19 @@ fun TeachingSessionScreen(
                 },
                 actions = {
                     if (uiState.phase == TeachingPhase.STUDYING) {
+                        val semantic = MaterialTheme.gasLockInColors
                         Surface(
-                            modifier = Modifier.padding(end = 12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = MaterialTheme.shapes.small
+                            modifier = Modifier.padding(end = 16.dp),
+                            color = semantic.activeContainer,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, semantic.cobaltAccent.copy(alpha = 0.35f))
                         ) {
                             Text(
                                 text = DiagnosticSelectionUtils.formatSecondsAsClock(uiState.elapsedSeconds),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                fontWeight = FontWeight.Bold,
+                                color = semantic.onActiveContainer
                             )
                         }
                     }
@@ -140,35 +164,36 @@ fun TeachingSessionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (!uiState.isLoaded) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape)
+                )
                 return@Column
             }
 
             if (!uiState.hasUnitsAndMaterials || uiState.selectedUnitOption == null) {
-                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "Course files and confirmed units needed",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Please finish Step 1 (upload slides) and Step 2 (confirm units) before starting a teaching session.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Button(onClick = onBack) {
-                            Text("Back to Step 6")
-                        }
-                    }
+                GasLockInCard {
+                    Text(
+                        text = "Course files and confirmed units needed",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "Please finish Step 1 (upload slides) and Step 2 (confirm units) before starting a teaching session.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    GasLockInPrimaryButton(
+                        text = "Back to Step 6",
+                        onClick = onBack
+                    )
                 }
                 return@Column
             }
@@ -227,6 +252,8 @@ fun TeachingSessionScreen(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
@@ -243,6 +270,7 @@ fun TeachingSessionScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectedUnitHeaderCard(
     option: TeachingUnitOption,
@@ -253,58 +281,61 @@ private fun SelectedUnitHeaderCard(
         .filter { it.isNotBlank() }
         .joinToString(": ")
 
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    GasLockInCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TeachingMasteryBadge(status = option.masteryStatus)
-                    if (option.isCompleted) {
-                        DonePillBadge()
-                    }
-                }
-                OutlinedButton(
-                    onClick = onSwitchUnitClick,
-                    enabled = canSwitchUnit
-                ) {
-                    Text("Switch Unit")
+                TeachingMasteryBadge(status = option.masteryStatus)
+                if (option.isCompleted) {
+                    DonePillBadge()
                 }
             }
+            OutlinedButton(
+                onClick = onSwitchUnitClick,
+                enabled = canSwitchUnit,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text("Switch Unit", style = MaterialTheme.typography.labelMedium)
+            }
+        }
 
-            Text(
-                text = unitTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
+        Text(
+            text = unitTitle,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
 
-            Text(
-                text = "Matched file: ${option.matchedFileName}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Text(
+            text = "Matched file: ${option.matchedFileName}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-            option.planDay?.let { day ->
-                if (day.reason.isNotBlank()) {
-                    Text(
-                        text = "Why: ${day.reason}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (day.completionTask.isNotBlank()) {
-                    Text(
-                        text = "Task: ${day.completionTask}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+        option.planDay?.let { day ->
+            if (day.reason.isNotBlank() || day.completionTask.isNotBlank()) {
+                GasLockInTintedCard(contentPadding = 12.dp) {
+                    if (day.reason.isNotBlank()) {
+                        Text(
+                            text = "Why: ${day.reason}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (day.completionTask.isNotBlank()) {
+                        Text(
+                            text = "Task: ${day.completionTask}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
@@ -317,62 +348,71 @@ private fun ReadyPhaseContent(
     onStartSession: () -> Unit,
     onContinueToForceMode: () -> Unit
 ) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "How this session works",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "You'll get one short worked example from your slide file, then one source-checked practice task.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    GasLockInTintedCard(contentPadding = 16.dp) {
+        Text(
+            text = "How this session works",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = "You'll get one concise worked example (under 200 words) from your matched slide file, followed by one source-checked adaptive practice task.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 
     errorMessage?.let { error ->
-        ErrorBannerCard(message = error)
+        GasLockInStatusBanner(
+            message = error,
+            tone = GasLockInBannerTone.ERROR
+        )
     }
 
-    Button(
+    GasLockInPrimaryButton(
+        text = "Start Teaching Session",
         onClick = onStartSession,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-    ) {
-        Text("Start Teaching Session")
-    }
+        leadingIcon = Icons.Default.PlayArrow
+    )
 
-    ContinueToForceModeButton(onClick = onContinueToForceMode)
+    GasLockInTonalButton(
+        text = "Continue to Step 8: Force Mode Contract",
+        onClick = onContinueToForceMode
+    )
 }
 
 @Composable
 private fun GeneratingPhaseContent(statusMessage: String?) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = statusMessage ?: "Preparing worked example and practice task...",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
-            )
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            Text(
-                text = "Reading your matched slide file to create a worked example and verify the practice question against the slides.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    val semantic = MaterialTheme.gasLockInColors
+    GasLockInTintedCard(
+        containerColor = semantic.activeContainer,
+        border = BorderStroke(1.dp, semantic.cobaltAccent.copy(alpha = 0.35f)),
+        contentPadding = 18.dp
+    ) {
+        GasLockInPillBadge(
+            text = "LIVE GEMINI • WORKED EXAMPLE",
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        Text(
+            text = statusMessage ?: "Preparing worked example and practice task...",
+            style = MaterialTheme.typography.titleMedium,
+            color = semantic.onActiveContainer
+        )
+        LinearProgressIndicator(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(CircleShape)
+        )
+        Text(
+            text = "Reading your matched slide file to build a brief worked example and verify the practice task against your slides.",
+            style = MaterialTheme.typography.bodySmall,
+            color = semantic.onActiveContainer
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StudyingPhaseContent(
     session: ActiveTeachingSession,
@@ -387,253 +427,282 @@ private fun StudyingPhaseContent(
     val lesson = session.lesson
     val attempt = session.attempt
     val options = DiagnosticParser.parseOptionsJson(attempt.optionsJson)
+    val semantic = MaterialTheme.gasLockInColors
 
-    // 1. Worked Example Card
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    // Part 1: Worked Example Card
+    GasLockInCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (attemptNumber > 1) {
-                        "Part 1: Fresh Analogy (Attempt #$attemptNumber)"
-                    } else {
-                        "Part 1: Worked Example"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small
-                ) {
-                    Text(
-                        text = "From your slides",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
-
             Text(
-                text = lesson.conceptSummary,
-                style = MaterialTheme.typography.bodyMedium
+                text = if (attemptNumber > 1) {
+                    "Part 1 • Fresh Analogy (#$attemptNumber)"
+                } else {
+                    "Part 1 • Worked Example"
+                },
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
             )
-
-            HorizontalDivider()
-
-            Text(
-                text = lesson.workedExampleTitle,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                lesson.workedExampleSteps.forEachIndexed { idx, stepText ->
-                    val display = if (stepText.startsWith("Step", ignoreCase = true) ||
-                        stepText.firstOrNull()?.isDigit() == true
-                    ) {
-                        stepText
-                    } else {
-                        "${idx + 1}. $stepText"
-                    }
-                    Text(
-                        text = display,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-
-            if (lesson.commonMistakeTip.isNotBlank()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
-                ) {
-                    Text(
-                        text = "Watch out for: ${lesson.commonMistakeTip}",
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                }
-            }
-
-            Text(
-                text = "Source: ${lesson.sourceReference}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            GasLockInPillBadge(
+                text = "From your slides",
+                containerColor = semantic.secondaryBadgeContainer,
+                contentColor = semantic.onSecondaryBadgeContainer
             )
         }
-    }
 
-    // 2. Adaptive Practice Task Card
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Part 2: Practice Task (${formatDisplayName(attempt.format)})",
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = MaterialTheme.shapes.small
+        Text(
+            text = lesson.conceptSummary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        HorizontalDivider(color = semantic.cardBorder)
+
+        Text(
+            text = lesson.workedExampleTitle,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            lesson.workedExampleSteps.forEachIndexed { idx, stepText ->
+                val display = if (stepText.startsWith("Step", ignoreCase = true) ||
+                    stepText.firstOrNull()?.isDigit() == true
                 ) {
+                    stepText
+                } else {
+                    "${idx + 1}. $stepText"
+                }
+                GasLockInTintedCard(contentPadding = 12.dp) {
                     Text(
-                        text = "Source-checked",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        text = display,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
+        }
 
-            Text(
-                text = attempt.prompt,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
+        if (lesson.commonMistakeTip.isNotBlank()) {
+            GasLockInStatusBanner(
+                message = "Watch out for: ${lesson.commonMistakeTip}",
+                tone = GasLockInBannerTone.WARNING
             )
+        }
 
-            if (attempt.format == QuestionFormat.MULTIPLE_CHOICE && options.size == 4) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    options.forEachIndexed { idx, optionText ->
-                        val letter = ('A' + idx).toString()
-                        val isSelected = answerDraft.equals(letter, ignoreCase = true)
-                        OutlinedCard(
+        Text(
+            text = "Source: ${lesson.sourceReference}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    // Part 2: Adaptive Practice Task Card
+    GasLockInCard {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            GasLockInPillBadge(
+                text = "Part 2 • ${formatDisplayName(attempt.format)}",
+                containerColor = semantic.activeContainer,
+                contentColor = semantic.onActiveContainer
+            )
+            GasLockInPillBadge(
+                text = "Source-checked",
+                containerColor = semantic.masteryContainer,
+                contentColor = semantic.onMasteryContainer,
+                leadingIcon = Icons.Default.CheckCircle
+            )
+        }
+
+        Text(
+            text = attempt.prompt,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        if (attempt.format == QuestionFormat.MULTIPLE_CHOICE && options.size == 4) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                options.forEachIndexed { idx, optionText ->
+                    val letter = ('A' + idx).toString()
+                    val isSelected = answerDraft.equals(letter, ignoreCase = true)
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable { onAnswerDraftChange(letter) },
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (isSelected) {
+                            semantic.activeContainer.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        border = if (isSelected) {
+                            BorderStroke(2.dp, semantic.cobaltAccent)
+                        } else {
+                            BorderStroke(1.dp, semantic.cardBorder)
+                        }
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onAnswerDraftChange(letter) },
-                            border = if (isSelected) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                            } else {
-                                CardDefaults.outlinedCardBorder()
-                            },
-                            colors = if (isSelected) {
-                                CardDefaults.outlinedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                                )
-                            } else {
-                                CardDefaults.outlinedCardColors()
-                            }
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLowest
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = letter,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
                             Text(
-                                text = "$letter. $optionText",
-                                modifier = Modifier.padding(14.dp),
+                                text = optionText,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
-            } else {
-                OutlinedTextField(
-                    value = answerDraft,
-                    onValueChange = onAnswerDraftChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = {
-                        Text(
-                            if (attempt.format == QuestionFormat.FILL_BLANK) {
-                                "Type the missing word, formula, or value"
-                            } else {
-                                "Type your short answer"
-                            }
-                        )
-                    },
-                    minLines = if (attempt.format == QuestionFormat.SHORT_ANSWER) 3 else 1,
-                    maxLines = 6
-                )
             }
+        } else {
+            OutlinedTextField(
+                value = answerDraft,
+                onValueChange = onAnswerDraftChange,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                label = {
+                    Text(
+                        if (attempt.format == QuestionFormat.FILL_BLANK) {
+                            "Type the missing word, formula, or value"
+                        } else {
+                            "Type your short answer"
+                        }
+                    )
+                },
+                minLines = if (attempt.format == QuestionFormat.SHORT_ANSWER) 3 else 1,
+                maxLines = 6
+            )
         }
     }
 
-    // 3. Required Confidence 1-5 Selector
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    // Part 3: Required Confidence 1-5 Selector
+    GasLockInCard(contentPadding = 16.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Pick your confidence (1–5) before submitting",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
+                text = "Confidence Before Submitting",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                text = "1 = Pure guess   •   3 = Somewhat sure   •   5 = Very sure",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            GasLockInPillBadge(
+                text = if (selectedConfidence != null) "$selectedConfidence / 5" else "Required",
+                containerColor = if (selectedConfidence != null) semantic.masteryContainer else semantic.reviewContainer,
+                contentColor = if (selectedConfidence != null) semantic.onMasteryContainer else semantic.onReviewContainer
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                (1..5).forEach { level ->
-                    val chosen = selectedConfidence == level
-                    if (chosen) {
-                        Button(
-                            onClick = { onConfidenceSelected(level) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("$level")
+        }
+        Text(
+            text = "1 = Pure guess   •   3 = Somewhat sure   •   5 = Very sure",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            (1..5).forEach { level ->
+                val chosen = selectedConfidence == level
+                Button(
+                    onClick = { onConfidenceSelected(level) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (chosen) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        contentColor = if (chosen) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
                         }
-                    } else {
-                        OutlinedButton(
-                            onClick = { onConfidenceSelected(level) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("$level")
-                        }
-                    }
+                    ),
+                    border = if (chosen) null else BorderStroke(1.dp, semantic.cardBorder),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Text(
+                        text = "$level",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
     }
 
     errorMessage?.let { error ->
-        ErrorBannerCard(message = error)
+        GasLockInStatusBanner(
+            message = error,
+            tone = GasLockInBannerTone.ERROR
+        )
     }
 
-    Button(
+    GasLockInPrimaryButton(
+        text = "Submit Answer",
         onClick = onSubmit,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(52.dp),
         enabled = answerDraft.isNotBlank() && selectedConfidence != null
-    ) {
-        Text("Submit Answer")
-    }
+    )
 }
 
 @Composable
 private fun GradingPhaseContent() {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Grading your answer and updating your study map...",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
+    val semantic = MaterialTheme.gasLockInColors
+    GasLockInTintedCard(
+        containerColor = semantic.activeContainer,
+        border = BorderStroke(1.dp, semantic.cobaltAccent.copy(alpha = 0.35f)),
+        contentPadding = 18.dp
+    ) {
+        Text(
+            text = "Grading your answer and updating your study map...",
+            style = MaterialTheme.typography.titleMedium,
+            color = semantic.onActiveContainer
+        )
+        LinearProgressIndicator(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(CircleShape)
+        )
     }
 }
 
@@ -651,216 +720,177 @@ private fun ReviewPhaseContent(
 ) {
     val attempt = outcome.gradedAttempt
     val scorePercent = (ScorecardUtils.effectiveScore(attempt) * 100.0).roundToInt().coerceIn(0, 100)
-    val heroContainer = if (outcome.passed) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.errorContainer
-    }
-    val heroContent = if (outcome.passed) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onErrorContainer
-    }
+    val semantic = MaterialTheme.gasLockInColors
+    val cardBg = if (outcome.passed) semantic.masteryContainer else semantic.urgentContainer
+    val cardFg = if (outcome.passed) semantic.onMasteryContainer else semantic.onUrgentContainer
+    val borderAccent = if (outcome.passed) semantic.masteryAccent else semantic.urgentAccent
 
     // 1. Result Card
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = heroContainer)
+    GasLockInTintedCard(
+        containerColor = cardBg,
+        border = BorderStroke(1.5.dp, borderAccent.copy(alpha = 0.5f)),
+        contentPadding = 18.dp
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Text(
+                text = if (outcome.passed) "Passed!" else "Not Quite Yet",
+                style = MaterialTheme.typography.headlineSmall,
+                color = cardFg
+            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest
             ) {
                 Text(
-                    text = if (outcome.passed) "Passed!" else "Not Quite Yet",
-                    style = MaterialTheme.typography.titleLarge,
+                    text = "$scorePercent%",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = heroContent
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = MaterialTheme.shapes.small
-                ) {
-                    Text(
-                        text = "$scorePercent%",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            if (!attempt.graderFeedback.isNullOrBlank()) {
-                Text(
-                    text = attempt.graderFeedback,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = heroContent
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
+        }
 
-            HorizontalDivider()
-
+        if (!attempt.graderFeedback.isNullOrBlank()) {
             Text(
-                text = "Your answer: ${formatStudentAnswerDisplay(attempt)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = heroContent
-            )
-            Text(
-                text = "Expected answer: ${formatExpectedAnswerDisplay(attempt)}",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = heroContent
-            )
-            if (attempt.rubric.isNotBlank()) {
-                Text(
-                    text = "Explanation: ${attempt.rubric}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = heroContent
-                )
-            }
-            Text(
-                text = "Source: ${attempt.sourceReference}",
-                style = MaterialTheme.typography.labelSmall,
-                color = heroContent
+                text = attempt.graderFeedback,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cardFg
             )
         }
+
+        HorizontalDivider(color = cardFg.copy(alpha = 0.2f))
+
+        Text(
+            text = "Your answer: ${formatStudentAnswerDisplay(attempt)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = cardFg
+        )
+        Text(
+            text = "Expected answer: ${formatExpectedAnswerDisplay(attempt)}",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cardFg
+        )
+        if (attempt.rubric.isNotBlank()) {
+            Text(
+                text = "Explanation: ${attempt.rubric}",
+                style = MaterialTheme.typography.bodySmall,
+                color = cardFg
+            )
+        }
+        Text(
+            text = "Source: ${attempt.sourceReference}",
+            style = MaterialTheme.typography.labelSmall,
+            color = cardFg.copy(alpha = 0.85f)
+        )
     }
 
     // 2. Progress Update Card
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    GasLockInCard(contentPadding = 16.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Updated Unit Mastery",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                TeachingMasteryBadge(status = outcome.updatedKnowledgeEntry.masteryStatus)
-            }
+            Text(
+                text = "Updated Unit Mastery",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            TeachingMasteryBadge(status = outcome.updatedKnowledgeEntry.masteryStatus)
+        }
 
-            if (outcome.markedPlanDone) {
-                Text(
-                    text = "Step 6 Study Plan updated: this unit's task is now marked Done.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+        if (outcome.markedPlanDone) {
+            GasLockInStatusBanner(
+                message = "Step 6 Study Plan updated: this unit's task is now marked Done.",
+                tone = GasLockInBannerTone.SUCCESS
+            )
+        }
 
-            if (outcome.syncedUid != null) {
-                Text(
-                    text = "Saved locally and synced to Firebase! (User ID: ${outcome.syncedUid.take(8)}...)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else if (outcome.syncError != null) {
-                Text(
-                    text = "Saved on this phone, but Firebase sync failed: ${outcome.syncError}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-                OutlinedButton(
-                    onClick = onRetrySync,
-                    enabled = !isRetryingSync
-                ) {
-                    Text(if (isRetryingSync) "Syncing..." else "Retry Sync to Firebase")
+        if (outcome.syncedUid != null) {
+            Text(
+                text = "Saved locally and synced to Firebase (User ID: ${outcome.syncedUid.take(8)}...).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else if (outcome.syncError != null) {
+            GasLockInStatusBanner(
+                message = "Saved on this phone, but Firebase sync failed: ${outcome.syncError}",
+                tone = GasLockInBannerTone.ERROR,
+                action = {
+                    OutlinedButton(
+                        onClick = onRetrySync,
+                        enabled = !isRetryingSync,
+                        shape = CircleShape
+                    ) {
+                        Text(if (isRetryingSync) "Syncing..." else "Retry Sync to Firebase")
+                    }
                 }
-            }
+            )
         }
     }
 
     errorMessage?.let { error ->
-        ErrorBannerCard(message = error)
+        GasLockInStatusBanner(
+            message = error,
+            tone = GasLockInBannerTone.ERROR
+        )
     }
 
     // 3. Action Buttons
     if (!outcome.passed) {
-        Button(
-            onClick = onRetryAnalogy,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            Text("Try Again with a Different Analogy")
-        }
-        OutlinedButton(
-            onClick = onSwitchUnit,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Switch Unit")
-        }
+        GasLockInPrimaryButton(
+            text = "Try Again with a Different Analogy",
+            onClick = onRetryAnalogy
+        )
+        GasLockInTonalButton(
+            text = "Switch Unit",
+            onClick = onSwitchUnit
+        )
     } else {
         if (hasNextIncompleteUnit) {
-            Button(
-                onClick = onStudyNextUnit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Text("Study Next Unit")
-            }
+            GasLockInPrimaryButton(
+                text = "Study Next Unit",
+                onClick = onStudyNextUnit
+            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(
                 onClick = onRetryAnalogy,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = CircleShape
             ) {
                 Text("Practice Again")
             }
             OutlinedButton(
                 onClick = onSwitchUnit,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = CircleShape
             ) {
                 Text("Switch Unit")
             }
         }
     }
 
-    ContinueToForceModeButton(onClick = onContinueToForceMode)
+    GasLockInTonalButton(
+        text = "Continue to Step 8: Force Mode Contract",
+        onClick = onContinueToForceMode
+    )
 }
 
-@Composable
-private fun ContinueToForceModeButton(onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-    ) {
-        Text("Continue to Step 8: Force Mode Contract")
-    }
-}
-
-@Composable
-private fun ErrorBannerCard(message: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-    ) {
-        Text(
-            text = message,
-            modifier = Modifier.padding(14.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer
-        )
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UnitPickerDialog(
     options: List<TeachingUnitOption>,
@@ -868,9 +898,16 @@ private fun UnitPickerDialog(
     onSelectUnit: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val semantic = MaterialTheme.gasLockInColors
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose a Syllabus Unit") },
+        shape = MaterialTheme.shapes.large,
+        title = {
+            Text(
+                text = "Choose a Syllabus Unit",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
             Box(
                 modifier = Modifier
@@ -882,19 +919,26 @@ private fun UnitPickerDialog(
                         val isSelected = option.unit.id == selectedUnitId
                         val rankPrefix = option.planDay?.priorityRank?.takeIf { it > 0 }?.let { "#$it • " }.orEmpty()
                         val codePrefix = option.unit.code.takeIf { it.isNotBlank() }?.let { "$it: " }.orEmpty()
-                        OutlinedCard(
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
                                 .clickable { onSelectUnit(option.unit.id) },
-                            border = if (isSelected) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (isSelected) {
+                                semantic.activeContainer.copy(alpha = 0.55f)
                             } else {
-                                CardDefaults.outlinedCardBorder()
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = if (isSelected) {
+                                BorderStroke(2.dp, semantic.cobaltAccent)
+                            } else {
+                                BorderStroke(1.dp, semantic.cardBorder)
                             }
                         ) {
                             Column(
                                 modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -903,9 +947,12 @@ private fun UnitPickerDialog(
                                 ) {
                                     Text(
                                         text = "$rankPrefix$codePrefix${option.unit.name}",
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     if (isSelected) {
                                         Icon(
@@ -915,9 +962,9 @@ private fun UnitPickerDialog(
                                         )
                                     }
                                 }
-                                Row(
+                                FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     TeachingMasteryBadge(status = option.masteryStatus)
                                     if (option.isCompleted) {
@@ -945,39 +992,29 @@ private fun UnitPickerDialog(
 
 @Composable
 private fun TeachingMasteryBadge(status: String) {
+    val semantic = MaterialTheme.gasLockInColors
     val (bg, fg) = when (status) {
-        MasteryStatus.SOLID ->
-            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        MasteryStatus.NONE ->
-            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        else ->
-            MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        MasteryStatus.SOLID -> semantic.masteryContainer to semantic.onMasteryContainer
+        MasteryStatus.NONE -> semantic.urgentContainer to semantic.onUrgentContainer
+        MasteryStatus.SHAKY -> semantic.reviewContainer to semantic.onReviewContainer
+        else -> MaterialTheme.colorScheme.surfaceContainer to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Surface(color = bg, shape = MaterialTheme.shapes.small) {
-        Text(
-            text = ScorecardUtils.masteryLabel(status),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = fg
-        )
-    }
+    GasLockInPillBadge(
+        text = ScorecardUtils.masteryLabel(status),
+        containerColor = bg,
+        contentColor = fg
+    )
 }
 
 @Composable
 private fun DonePillBadge() {
-    Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shape = MaterialTheme.shapes.small
-    ) {
-        Text(
-            text = "Done",
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onPrimaryContainer
-        )
-    }
+    val semantic = MaterialTheme.gasLockInColors
+    GasLockInPillBadge(
+        text = "Done",
+        containerColor = semantic.masteryContainer,
+        contentColor = semantic.onMasteryContainer,
+        leadingIcon = Icons.Default.CheckCircle
+    )
 }
 
 private fun formatDisplayName(format: String): String {

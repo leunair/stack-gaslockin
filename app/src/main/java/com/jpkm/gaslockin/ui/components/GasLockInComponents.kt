@@ -105,10 +105,11 @@ fun GasLockInHeroCard(
     contentPadding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val semantic = MaterialTheme.gasLockInColors
     val brush = Brush.linearGradient(
         colors = listOf(
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.secondary
+            semantic.heroGradientStart,
+            semantic.heroGradientEnd
         )
     )
     Box(
@@ -134,10 +135,11 @@ fun GasLockInHeroPill(
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null
 ) {
+    val onHero = MaterialTheme.gasLockInColors.onHero
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = Color.White.copy(alpha = 0.18f)
+        color = onHero.copy(alpha = 0.18f)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -148,14 +150,14 @@ fun GasLockInHeroPill(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = onHero,
                     modifier = Modifier.size(14.dp)
                 )
             }
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White
+                color = onHero
             )
         }
     }
@@ -300,7 +302,9 @@ fun GasLockInPrimaryButton(
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimary
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         ),
         contentPadding = PaddingValues(horizontal = 20.dp)
     ) {

@@ -313,8 +313,8 @@ private fun SetupContent(
                             if (preset == DiagnosticPreset.BALANCED) {
                                 GasLockInPillBadge(
                                     text = "Recommended",
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.16f),
-                                    contentColor = MaterialTheme.colorScheme.secondary
+                                    containerColor = semantic.secondaryBadgeContainer,
+                                    contentColor = semantic.onSecondaryBadgeContainer
                                 )
                             }
                         }
@@ -344,7 +344,7 @@ private fun SetupContent(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -377,8 +377,8 @@ private fun GeneratingContent(
         ) {
             GasLockInPillBadge(
                 text = "LIVE GEMINI • SOURCE VALIDATION",
-                containerColor = semantic.cobaltAccent,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
                 text = uiState.progressText ?: "Preparing diagnostic questions...",
@@ -405,7 +405,11 @@ private fun GeneratingContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = onRetry,
-                        shape = CircleShape
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     ) {
                         Text("Retry")
                     }
@@ -538,7 +542,7 @@ private fun InProgressContent(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
+                                        MaterialTheme.colorScheme.onPrimaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     }
@@ -619,7 +623,7 @@ private fun InProgressContent(
                             MaterialTheme.colorScheme.surfaceContainerLow
                         },
                         contentColor = if (chosen) {
-                            MaterialTheme.colorScheme.onPrimary
+                            MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
                             MaterialTheme.colorScheme.onSurface
                         }
@@ -668,8 +672,8 @@ private fun GradingContent() {
     ) {
         GasLockInPillBadge(
             text = "RESULTS SEALED UNTIL STEP 4",
-            containerColor = semantic.cobaltAccent,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             leadingIcon = Icons.Default.Lock
         )
         Text(
@@ -746,7 +750,11 @@ private fun CompletedContent(
             action = {
                 Button(
                     onClick = onRetrySync,
-                    shape = CircleShape
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 ) {
                     Text("Retry Grading & Sync")
                 }

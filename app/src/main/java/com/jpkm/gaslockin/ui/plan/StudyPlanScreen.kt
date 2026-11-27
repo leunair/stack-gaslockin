@@ -1,22 +1,33 @@
 package com.jpkm.gaslockin.ui.plan
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -24,7 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -40,7 +50,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jpkm.gaslockin.data.DeliveryMode
@@ -49,9 +62,18 @@ import com.jpkm.gaslockin.data.FitVerdict
 import com.jpkm.gaslockin.data.PlanDayEntity
 import com.jpkm.gaslockin.data.PlanTreatment
 import com.jpkm.gaslockin.data.StudyPlanGenerator
+import com.jpkm.gaslockin.ui.components.GasLockInBannerTone
+import com.jpkm.gaslockin.ui.components.GasLockInCard
+import com.jpkm.gaslockin.ui.components.GasLockInHeroCard
+import com.jpkm.gaslockin.ui.components.GasLockInHeroPill
+import com.jpkm.gaslockin.ui.components.GasLockInPillBadge
+import com.jpkm.gaslockin.ui.components.GasLockInPrimaryButton
+import com.jpkm.gaslockin.ui.components.GasLockInStatusBanner
+import com.jpkm.gaslockin.ui.components.GasLockInTintedCard
+import com.jpkm.gaslockin.ui.theme.gasLockInColors
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StudyPlanScreen(
     viewModel: StudyPlanViewModel,
@@ -69,6 +91,7 @@ fun StudyPlanScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -76,11 +99,16 @@ fun StudyPlanScreen(
                 ),
                 title = {
                     Column {
-                        Text("Step 6: Study Plan")
+                        Text(
+                            text = "Step 6 • Study Plan",
+                            style = MaterialTheme.typography.titleLarge
+                        )
                         Text(
                             text = uiState.courseTitle.ifBlank { "Course" },
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -109,123 +137,123 @@ fun StudyPlanScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (!uiState.isLoaded) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape)
+                )
                 return@Column
             }
 
             if (!uiState.hasConfirmedUnits) {
-                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "Confirm your syllabus units first",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Please extract and confirm units in Step 2 before building a backward study plan.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Button(onClick = onBack) {
-                            Text("Back to Step 5")
-                        }
-                    }
+                GasLockInCard {
+                    Text(
+                        text = "Confirm your syllabus units first",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "Please extract and confirm units in Step 2 before building a backward study plan.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    GasLockInPrimaryButton(
+                        text = "Back to Step 5",
+                        onClick = onBack
+                    )
                 }
                 return@Column
             }
 
-            // 1. Exam Countdown Banner
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
+            // 1. Backward Countdown Hero Card
+            val onHero = MaterialTheme.gasLockInColors.onHero
+            GasLockInHeroCard {
+                Text(
+                    text = "BACKWARD PLANNER • STEP 6",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onHero.copy(alpha = 0.85f)
+                )
+                Text(
+                    text = "Exam: ${uiState.examDateText}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = onHero
+                )
+                val countdownPill = when {
+                    uiState.daysUntilExam > 0 -> "D-${uiState.daysUntilExam} (${uiState.daysUntilExam}d left)"
+                    uiState.daysUntilExam == 0 -> "Exam Day"
+                    else -> "Catch-up Mode"
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val countdownText = when {
-                        uiState.daysUntilExam > 0 -> "D-${uiState.daysUntilExam} (${uiState.daysUntilExam} day(s) left)"
-                        uiState.daysUntilExam == 0 -> "Exam is today (urgent single-day schedule)"
-                        else -> "Exam date has passed (${uiState.daysUntilExam} days) — urgent catch-up schedule"
+                    GasLockInHeroPill(text = countdownPill, leadingIcon = Icons.Default.DateRange)
+                    val modeLabel = uiState.activePlan?.deliveryMode?.let(::deliveryModeLabel)
+                        ?: uiState.previewFitCheck?.recommendedMode?.let(::deliveryModeLabel)
+                    if (modeLabel != null) {
+                        GasLockInHeroPill(text = modeLabel)
                     }
-                    Text(
-                        text = "Exam Date: ${uiState.examDateText}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "$countdownText • Planned backward from exam day",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    uiState.activePlan?.let { plan ->
+                        GasLockInHeroPill(text = "${plan.plannedUnitsCount}/${plan.totalUnits} units")
+                    }
                 }
             }
 
             // 2. Daily Study Hours Budget & Rebuild
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            GasLockInCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Daily study hours",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "${StudyPlanGenerator.formatHours(uiState.dailyStudyHours)} / day",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    Slider(
-                        value = uiState.dailyStudyHours.toFloat(),
-                        onValueChange = { raw ->
-                            val halfHourSteps = ((raw * 2f).roundToInt() / 2.0)
-                            viewModel.onDailyHoursChange(halfHourSteps)
-                        },
-                        valueRange = 0.5f..8.0f,
-                        steps = 14,
-                        enabled = !uiState.isGenerating
+                    Text(
+                        text = "Daily Study Budget",
+                        style = MaterialTheme.typography.titleLarge
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("0.5 h/day", style = MaterialTheme.typography.labelSmall)
-                        Text("4.0 h/day", style = MaterialTheme.typography.labelSmall)
-                        Text("8.0 h/day", style = MaterialTheme.typography.labelSmall)
-                    }
-
-                    Button(
-                        onClick = { viewModel.rebuildAndSyncPlan(useLearnerOverride = false) },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !uiState.isGenerating
-                    ) {
-                        Text(
-                            if (uiState.isGenerating) {
-                                "Updating Plan & Syncing..."
-                            } else {
-                                "Build / Update Study Plan"
-                            }
-                        )
-                    }
+                    Text(
+                        text = "${StudyPlanGenerator.formatHours(uiState.dailyStudyHours)} / day",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
+
+                Slider(
+                    value = uiState.dailyStudyHours.toFloat(),
+                    onValueChange = { raw ->
+                        val halfHourSteps = ((raw * 2f).roundToInt() / 2.0)
+                        viewModel.onDailyHoursChange(halfHourSteps)
+                    },
+                    valueRange = 0.5f..8.0f,
+                    steps = 14,
+                    enabled = !uiState.isGenerating
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("0.5 h/day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("4.0 h/day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("8.0 h/day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                GasLockInPrimaryButton(
+                    text = if (uiState.isGenerating) {
+                        "Updating Plan & Syncing..."
+                    } else {
+                        "Build / Update Study Plan"
+                    },
+                    onClick = { viewModel.rebuildAndSyncPlan(useLearnerOverride = false) },
+                    enabled = !uiState.isGenerating
+                )
             }
 
-            // 3. Binding Fit Check Card
+            // 3. Binding 80% Fit Check Card
             uiState.previewFitCheck?.let { fit ->
                 FitCheckCard(
                     fitCheck = fit,
@@ -237,59 +265,49 @@ fun StudyPlanScreen(
             }
 
             if (uiState.isGenerating) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape)
+                )
             }
 
             uiState.syncedUid?.let { uid ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                ) {
-                    val plan = uiState.activePlan
-                    val countNote = if (plan != null) {
-                        "${plan.plannedUnitsCount}/${plan.totalUnits} units scheduled"
-                    } else {
-                        "Study plan saved"
-                    }
-                    Text(
-                        text = "$countNote and synced to Firebase! (User ID: ${uid.take(8)}...)",
-                        modifier = Modifier.padding(14.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                val plan = uiState.activePlan
+                val countNote = if (plan != null) {
+                    "${plan.plannedUnitsCount}/${plan.totalUnits} units scheduled"
+                } else {
+                    "Study plan saved"
                 }
+                GasLockInStatusBanner(
+                    message = "$countNote and synced to Firebase (User ID: ${uid.take(8)}...).",
+                    tone = GasLockInBannerTone.SUCCESS
+                )
             }
 
             uiState.errorMessage?.let { error ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
+                GasLockInStatusBanner(
+                    message = error,
+                    tone = GasLockInBannerTone.ERROR,
+                    action = {
                         OutlinedButton(
                             onClick = viewModel::retrySync,
-                            enabled = !uiState.isGenerating
+                            enabled = !uiState.isGenerating,
+                            shape = CircleShape
                         ) {
                             Text("Retry Sync to Firebase")
                         }
                     }
-                }
+                )
             }
 
-            // 4. Backward Schedule Day Cards
+            // 4. Backward Schedule Day Cards (D-N down to D-1)
             if (uiState.scheduledDayGroups.isNotEmpty()) {
                 Text(
-                    text = "Backward Schedule (From Today to D-1)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    text = "BACKWARD SCHEDULE (TODAY → D-1)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 uiState.scheduledDayGroups.forEach { group ->
@@ -297,47 +315,71 @@ fun StudyPlanScreen(
                 }
             }
 
-            // 5. Explicit Pending / Deferred Units (Never Silently Skipped)
+            // 5. Explicit Pending / Deferred Units (Never Silently Dropped)
             if (uiState.pendingItems.isNotEmpty()) {
-                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Deferred Units (${uiState.pendingItems.size}) — Time Limit",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Named explicitly here so nothing is silently dropped.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            TextButton(onClick = { showPendingList = !showPendingList }) {
-                                Text(if (showPendingList) "Hide" else "Show")
+                val semantic = MaterialTheme.gasLockInColors
+                GasLockInTintedCard(
+                    containerColor = semantic.reviewContainer,
+                    border = BorderStroke(1.dp, semantic.reviewAccent.copy(alpha = 0.4f)),
+                    contentPadding = 16.dp
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Icon(
-                                    imageVector = if (showPendingList) {
-                                        Icons.Filled.KeyboardArrowUp
-                                    } else {
-                                        Icons.Filled.KeyboardArrowDown
-                                    },
-                                    contentDescription = if (showPendingList) "Hide deferred units" else "Show deferred units"
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = semantic.onReviewContainer
+                                )
+                                Text(
+                                    text = "Pending — Time Limit (${uiState.pendingItems.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = semantic.onReviewContainer
                                 )
                             }
+                            Text(
+                                text = "Named explicitly here so nothing is silently skipped.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = semantic.onReviewContainer
+                            )
                         }
+                        TextButton(onClick = { showPendingList = !showPendingList }) {
+                            Text(
+                                text = if (showPendingList) "Hide" else "Show",
+                                color = semantic.onReviewContainer
+                            )
+                            Icon(
+                                imageVector = if (showPendingList) {
+                                    Icons.Filled.KeyboardArrowUp
+                                } else {
+                                    Icons.Filled.KeyboardArrowDown
+                                },
+                                contentDescription = if (showPendingList) "Hide deferred units" else "Show deferred units",
+                                tint = semantic.onReviewContainer
+                            )
+                        }
+                    }
 
-                        if (showPendingList) {
+                    if (showPendingList) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest
+                        ) {
                             Column(
-                                modifier = Modifier.padding(top = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 uiState.pendingItems.forEachIndexed { idx, item ->
-                                    if (idx > 0) HorizontalDivider()
+                                    if (idx > 0) {
+                                        HorizontalDivider(color = semantic.cardBorder)
+                                    }
                                     PlanTaskRow(item = item)
                                 }
                             }
@@ -346,16 +388,13 @@ fun StudyPlanScreen(
                 }
             }
 
-            // Step 7 navigation
-            Button(
+            GasLockInPrimaryButton(
+                text = "Continue to Step 7: Teaching Session",
                 onClick = onContinueToTeachingSession,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
                 enabled = uiState.activePlan != null && !uiState.isGenerating
-            ) {
-                Text("Continue to Step 7: Teaching Session")
-            }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -368,206 +407,242 @@ private fun FitCheckCard(
     isGenerating: Boolean,
     onOverrideFullDepth: () -> Unit
 ) {
-    val containerColor = when (fitCheck.verdict) {
-        FitVerdict.ALLOWED -> MaterialTheme.colorScheme.primaryContainer
-        FitVerdict.OVER_80_PERCENT -> MaterialTheme.colorScheme.tertiaryContainer
-        else -> MaterialTheme.colorScheme.secondaryContainer
-    }
-    val contentColor = when (fitCheck.verdict) {
-        FitVerdict.ALLOWED -> MaterialTheme.colorScheme.onPrimaryContainer
-        FitVerdict.OVER_80_PERCENT -> MaterialTheme.colorScheme.onTertiaryContainer
-        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    val semantic = MaterialTheme.gasLockInColors
+    val (badgeBg, badgeFg, barColor, borderColor) = when (fitCheck.verdict) {
+        FitVerdict.ALLOWED -> FitVisualStyle(
+            badgeBg = semantic.masteryContainer,
+            badgeFg = semantic.onMasteryContainer,
+            barColor = semantic.masteryAccent,
+            borderColor = semantic.masteryAccent.copy(alpha = 0.45f)
+        )
+        FitVerdict.OVER_80_PERCENT -> FitVisualStyle(
+            badgeBg = semantic.reviewContainer,
+            badgeFg = semantic.onReviewContainer,
+            barColor = semantic.reviewAccent,
+            borderColor = semantic.reviewAccent.copy(alpha = 0.45f)
+        )
+        else -> FitVisualStyle(
+            badgeBg = semantic.urgentContainer,
+            badgeFg = semantic.onUrgentContainer,
+            barColor = semantic.urgentAccent,
+            borderColor = semantic.urgentAccent.copy(alpha = 0.45f)
+        )
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    GasLockInCard(border = BorderStroke(1.5.dp, borderColor)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Fit Check (80% Rule)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentColor
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = MaterialTheme.shapes.small
-                ) {
-                    val modeText = deliveryModeLabel(activeMode ?: fitCheck.recommendedMode)
-                    Text(
-                        text = modeText,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
+            Text(
+                text = "80% Fit Check",
+                style = MaterialTheme.typography.titleLarge
+            )
+            val modeText = deliveryModeLabel(activeMode ?: fitCheck.recommendedMode)
+            GasLockInPillBadge(
+                text = modeText,
+                containerColor = badgeBg,
+                contentColor = badgeFg
+            )
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FitMetricTile(
+                label = "Required",
+                value = StudyPlanGenerator.formatHours(fitCheck.hoursRequiredFullDepth),
+                modifier = Modifier.weight(1f)
+            )
+            FitMetricTile(
+                label = "Available",
+                value = StudyPlanGenerator.formatHours(fitCheck.hoursAvailable),
+                modifier = Modifier.weight(1f)
+            )
+            FitMetricTile(
+                label = "80% line",
+                value = StudyPlanGenerator.formatHours(fitCheck.eightyPercentLineHours),
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Visual capacity bar showing Required vs. Available with an 80% threshold line
+        val safeAvail = fitCheck.hoursAvailable.coerceAtLeast(0.1)
+        val rawLoadRatio = (fitCheck.hoursRequiredFullDepth / safeAvail).toFloat()
+        val fillFraction = rawLoadRatio.coerceIn(0f, 1f)
+        val loadPercent = (rawLoadRatio * 100.0).roundToInt()
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
             ) {
-                FitMetricColumn(
-                    label = "Required (full)",
-                    value = StudyPlanGenerator.formatHours(fitCheck.hoursRequiredFullDepth),
-                    color = contentColor
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fillFraction)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(barColor)
                 )
-                FitMetricColumn(
-                    label = "Available",
-                    value = StudyPlanGenerator.formatHours(fitCheck.hoursAvailable),
-                    color = contentColor
-                )
-                FitMetricColumn(
-                    label = "80% line",
-                    value = StudyPlanGenerator.formatHours(fitCheck.eightyPercentLineHours),
-                    color = contentColor
+                Box(
+                    modifier = Modifier
+                        .offset(x = maxWidth * 0.8f)
+                        .width(2.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                 )
             }
+            Text(
+                text = "Load: $loadPercent% of available budget (80% threshold marked)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
-            if (fitCheck.verdict != FitVerdict.ALLOWED) {
+        if (fitCheck.verdict != FitVerdict.ALLOWED) {
+            GasLockInTintedCard(contentPadding = 10.dp) {
                 Text(
                     text = "Compressed range (${fitCheck.clusterCount} clusters): " +
                         "${StudyPlanGenerator.formatHours(fitCheck.compressedBestCaseHours)} to " +
                         "${StudyPlanGenerator.formatHours(fitCheck.compressedUpperHours)} + " +
                         "${StudyPlanGenerator.formatHours(fitCheck.retrievalReserveHours)} reserve",
                     style = MaterialTheme.typography.labelMedium,
-                    color = contentColor
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
+        }
 
-            Text(
-                text = activeRecommendation,
-                style = MaterialTheme.typography.bodyMedium,
-                color = contentColor
-            )
+        Text(
+            text = activeRecommendation,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
 
-            if (fitCheck.verdict != FitVerdict.ALLOWED && activeMode != DeliveryMode.LEARNER_OVERRIDE) {
-                OutlinedButton(
-                    onClick = onOverrideFullDepth,
-                    enabled = !isGenerating
-                ) {
-                    Text("Override: Force full-depth anyway")
-                }
+        if (fitCheck.verdict != FitVerdict.ALLOWED && activeMode != DeliveryMode.LEARNER_OVERRIDE) {
+            OutlinedButton(
+                onClick = onOverrideFullDepth,
+                enabled = !isGenerating,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Learner Override: Force full-depth anyway")
             }
         }
     }
 }
 
+private data class FitVisualStyle(
+    val badgeBg: Color,
+    val badgeFg: Color,
+    val barColor: Color,
+    val borderColor: Color
+)
+
 @Composable
-private fun FitMetricColumn(
+private fun FitMetricTile(
     label: String,
     value: String,
-    color: androidx.compose.ui.graphics.Color
+    modifier: Modifier = Modifier
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = color
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = color
-        )
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.gasLockInColors.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
 @Composable
 private fun DayGroupCard(group: StudyPlanDayGroup) {
     val isFinalDay = group.dayOffsetFromExam == 1
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "${group.dayLabel} • ${group.dateText}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (isFinalDay) {
-                        Text(
-                            text = "Reserved right before your exam",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small
-                ) {
-                    Text(
-                        text = "${group.totalMinutes} min",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
-
-            group.items.forEach { item ->
-                HorizontalDivider()
-                PlanTaskRow(item = item)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlanTaskRow(item: PlanDayEntity) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val semantic = MaterialTheme.gasLockInColors
+    GasLockInCard(contentPadding = 16.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val rankPrefix = if (item.priorityRank > 0) "#${item.priorityRank} • " else ""
-            val codePrefix = if (item.unitCode.isNotBlank()) "${item.unitCode}: " else ""
-            Text(
-                text = "$rankPrefix$codePrefix${item.unitName}",
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (item.isCompleted) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(
-                            text = "Done",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
+                Text(
+                    text = "${group.dayLabel} • ${group.dateText}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (isFinalDay) {
+                    Text(
+                        text = "Final day right before your exam",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
-                TreatmentBadge(treatment = item.treatment, minutes = item.plannedMinutes)
             }
+            GasLockInPillBadge(
+                text = "${group.totalMinutes} min",
+                containerColor = semantic.activeContainer,
+                contentColor = semantic.onActiveContainer
+            )
+        }
+
+        group.items.forEach { item ->
+            HorizontalDivider(color = semantic.cardBorder)
+            PlanTaskRow(item = item)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlanTaskRow(item: PlanDayEntity) {
+    val semantic = MaterialTheme.gasLockInColors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val rankPrefix = if (item.priorityRank > 0) "#${item.priorityRank} • " else ""
+        val codePrefix = if (item.unitCode.isNotBlank()) "${item.unitCode}: " else ""
+        Text(
+            text = "$rankPrefix$codePrefix${item.unitName}",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (item.isCompleted) {
+                GasLockInPillBadge(
+                    text = "Done",
+                    containerColor = semantic.masteryContainer,
+                    contentColor = semantic.onMasteryContainer,
+                    leadingIcon = Icons.Default.CheckCircle
+                )
+            }
+            TreatmentBadge(treatment = item.treatment, minutes = item.plannedMinutes)
         }
         Text(
             text = "Why: ${item.reason}",
@@ -577,32 +652,27 @@ private fun PlanTaskRow(item: PlanDayEntity) {
         Text(
             text = "Task: ${item.completionTask}",
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Normal
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
 
 @Composable
 private fun TreatmentBadge(treatment: String, minutes: Int) {
-    val label = when (treatment) {
-        PlanTreatment.TEACH -> "Teach • ${minutes}m"
-        PlanTreatment.VERIFY -> "Verify • ${minutes}m"
-        PlanTreatment.COLD_QUIZ -> "Cold Quiz • ${minutes}m"
-        PlanTreatment.RETRIEVAL_REVIEW -> "Review • ${minutes}m"
-        PlanTreatment.EXAM_SIM -> "Exam Sim • ${minutes}m"
-        else -> "Pending"
+    val semantic = MaterialTheme.gasLockInColors
+    val (label, bg, fg) = when (treatment) {
+        PlanTreatment.TEACH -> Triple("Teach • ${minutes}m", semantic.activeContainer, semantic.onActiveContainer)
+        PlanTreatment.VERIFY -> Triple("Verify • ${minutes}m", semantic.secondaryBadgeContainer, semantic.onSecondaryBadgeContainer)
+        PlanTreatment.COLD_QUIZ -> Triple("Cold Quiz • ${minutes}m", semantic.reviewContainer, semantic.onReviewContainer)
+        PlanTreatment.RETRIEVAL_REVIEW -> Triple("Review • ${minutes}m", semantic.masteryContainer, semantic.onMasteryContainer)
+        PlanTreatment.EXAM_SIM -> Triple("Exam Sim • ${minutes}m", semantic.urgentContainer, semantic.onUrgentContainer)
+        else -> Triple("Pending", MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.small
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
+    GasLockInPillBadge(
+        text = label,
+        containerColor = bg,
+        contentColor = fg
+    )
 }
 
 private fun deliveryModeLabel(mode: String): String {

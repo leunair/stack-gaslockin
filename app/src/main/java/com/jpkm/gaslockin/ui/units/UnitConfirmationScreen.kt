@@ -240,8 +240,8 @@ fun UnitConfirmationScreen(
                         if (uiState.hasPastPapers || uiState.units.any { it.pastPaperWeight != null }) {
                             GasLockInPillBadge(
                                 text = "Past-paper weights",
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.16f),
-                                contentColor = MaterialTheme.colorScheme.secondary
+                                containerColor = MaterialTheme.gasLockInColors.secondaryBadgeContainer,
+                                contentColor = MaterialTheme.gasLockInColors.onSecondaryBadgeContainer
                             )
                         }
                     }
@@ -259,7 +259,9 @@ fun UnitConfirmationScreen(
                             enabled = !busy && uiState.materialCount > 0,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                             )
                         ) {
                             Text(
@@ -304,8 +306,8 @@ fun UnitConfirmationScreen(
                     ) {
                         GasLockInPillBadge(
                             text = "LIVE GEMINI EXTRACTION",
-                            containerColor = MaterialTheme.gasLockInColors.cobaltAccent,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
                             text = uiState.extractionProgressText
@@ -455,8 +457,8 @@ private fun UnitCardRow(
                     unit.pastPaperWeight?.let { weight ->
                         GasLockInPillBadge(
                             text = "Past paper: $weight pts",
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.16f),
-                            contentColor = MaterialTheme.colorScheme.secondary
+                            containerColor = semantic.secondaryBadgeContainer,
+                            contentColor = semantic.onSecondaryBadgeContainer
                         )
                     }
                 }
@@ -557,7 +559,11 @@ private fun UnitEditorDialog(
             Button(
                 onClick = { onSave(name, source, weightText.toIntOrNull()) },
                 enabled = name.isNotBlank(),
-                shape = CircleShape
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             ) {
                 Text("Save", fontWeight = FontWeight.SemiBold)
             }
