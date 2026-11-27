@@ -1,34 +1,42 @@
 package com.jpkm.gaslockin.ui.units
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -43,13 +51,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jpkm.gaslockin.data.UnitEntity
+import com.jpkm.gaslockin.ui.components.GasLockInBannerTone
+import com.jpkm.gaslockin.ui.components.GasLockInCard
+import com.jpkm.gaslockin.ui.components.GasLockInPillBadge
+import com.jpkm.gaslockin.ui.components.GasLockInPrimaryButton
+import com.jpkm.gaslockin.ui.components.GasLockInStatusBanner
+import com.jpkm.gaslockin.ui.components.GasLockInTintedCard
+import com.jpkm.gaslockin.ui.theme.gasLockInColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun UnitConfirmationScreen(
     viewModel: UnitConfirmationViewModel,
@@ -62,8 +79,14 @@ fun UnitConfirmationScreen(
     var editingUnit by remember { mutableStateOf<UnitEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
+    val confirmedCount = uiState.units.count { it.isConfirmed }
+    val allConfirmed = uiState.units.isNotEmpty() && confirmedCount == uiState.units.size
+    val anyConfirmed = confirmedCount > 0
+    val busy = uiState.isExtracting || uiState.isConfirming
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -71,11 +94,16 @@ fun UnitConfirmationScreen(
                 ),
                 title = {
                     Column {
-                        Text("Step 2: Syllabus Units")
+                        Text(
+                            text = "Step 2 • Syllabus Units",
+                            style = MaterialTheme.typography.titleLarge
+                        )
                         Text(
                             text = uiState.courseTitle.ifBlank { "Course" },
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -97,119 +125,250 @@ fun UnitConfirmationScreen(
                     }
                 }
             )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "Tap Extract from Files to let Gemini read your ${uiState.materialCount} uploaded file(s), then review, edit, or delete units before confirming.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                tonalElevation = 0.dp
             ) {
-                Button(
-                    onClick = viewModel::extractUnits,
-                    modifier = Modifier.weight(1f),
-                    enabled = !uiState.isExtracting && !uiState.isConfirming && uiState.materialCount > 0
-                ) {
-                    Text(
-                        if (uiState.units.isEmpty()) "Extract from Files" else "Re-extract"
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = { showAddDialog = true },
-                    enabled = !uiState.isExtracting && !uiState.isConfirming
-                ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add Unit")
-                }
-            }
-
-            if (uiState.isExtracting) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                Column(modifier = Modifier.navigationBarsPadding()) {
+                    HorizontalDivider(color = MaterialTheme.gasLockInColors.cardBorder)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = uiState.extractionProgressText
-                                ?: "Reading your files one by one with Gemini...",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        if (allConfirmed) {
+                            Button(
+                                onClick = viewModel::confirmAndSyncUnits,
+                                enabled = !busy,
+                                modifier = Modifier.height(50.dp),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.gasLockInColors.activeContainer,
+                                    contentColor = MaterialTheme.gasLockInColors.onActiveContainer
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Re-sync", style = MaterialTheme.typography.labelLarge)
+                            }
+                            GasLockInPrimaryButton(
+                                text = "Continue to Step 3",
+                                onClick = onContinueToDiagnostic,
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            GasLockInPrimaryButton(
+                                text = if (uiState.isConfirming) {
+                                    "Confirming & Syncing..."
+                                } else {
+                                    "Confirm Units & Sync"
+                                },
+                                onClick = viewModel::confirmAndSyncUnits,
+                                enabled = uiState.units.isNotEmpty() && !busy,
+                                leadingIcon = Icons.Default.CheckCircle,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (anyConfirmed) {
+                                Button(
+                                    onClick = onContinueToDiagnostic,
+                                    enabled = !busy,
+                                    modifier = Modifier.height(50.dp),
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.gasLockInColors.activeContainer,
+                                        contentColor = MaterialTheme.gasLockInColors.onActiveContainer
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp)
+                                ) {
+                                    Text("Step 3", style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
                     }
                 }
             }
-
-            uiState.statusMessage?.let { message ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                ) {
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "overview") {
+                GasLockInCard {
                     Text(
-                        text = message,
-                        modifier = Modifier.padding(14.dp),
+                        text = "Review & Confirm Syllabus",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "Let Gemini read your ${uiState.materialCount} uploaded file(s), then review, edit, or add units before confirming.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            }
-
-            uiState.errorMessage?.let { error ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                        GasLockInPillBadge(
+                            text = "${uiState.materialCount} file(s)",
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        OutlinedButton(onClick = viewModel::extractUnits) {
-                            Text("Retry Extraction")
+                        if (uiState.units.isNotEmpty()) {
+                            val semantic = MaterialTheme.gasLockInColors
+                            GasLockInPillBadge(
+                                text = "$confirmedCount / ${uiState.units.size} confirmed",
+                                containerColor = if (allConfirmed) semantic.masteryContainer else semantic.reviewContainer,
+                                contentColor = if (allConfirmed) semantic.onMasteryContainer else semantic.onReviewContainer,
+                                leadingIcon = if (allConfirmed) Icons.Default.CheckCircle else null
+                            )
+                        }
+                        if (uiState.hasPastPapers || uiState.units.any { it.pastPaperWeight != null }) {
+                            GasLockInPillBadge(
+                                text = "Past-paper weights",
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.16f),
+                                contentColor = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = viewModel::extractUnits,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = CircleShape,
+                            enabled = !busy && uiState.materialCount > 0,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Text(
+                                text = if (uiState.units.isEmpty()) "Extract from Files" else "Re-extract",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+
+                        Button(
+                            onClick = { showAddDialog = true },
+                            modifier = Modifier.height(48.dp),
+                            shape = CircleShape,
+                            enabled = !busy,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.gasLockInColors.activeContainer,
+                                contentColor = MaterialTheme.gasLockInColors.onActiveContainer
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add Unit", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
             }
 
-            if (uiState.units.isEmpty() && !uiState.isExtracting) {
-                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "No units extracted yet. Tap 'Extract from Files' above to scan your uploaded materials.",
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (uiState.isExtracting) {
+                item(key = "extracting") {
+                    GasLockInTintedCard(
+                        containerColor = MaterialTheme.gasLockInColors.activeContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.gasLockInColors.cobaltAccent.copy(alpha = 0.35f)
+                        ),
+                        contentPadding = 16.dp
+                    ) {
+                        GasLockInPillBadge(
+                            text = "LIVE GEMINI EXTRACTION",
+                            containerColor = MaterialTheme.gasLockInColors.cobaltAccent,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Text(
+                            text = uiState.extractionProgressText
+                                ?: "Reading your files one by one with Gemini...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.gasLockInColors.onActiveContainer
+                        )
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                        )
+                    }
+                }
+            }
+
+            uiState.statusMessage?.let { message ->
+                item(key = "status") {
+                    GasLockInStatusBanner(
+                        message = message,
+                        tone = GasLockInBannerTone.SUCCESS
                     )
                 }
-            } else {
-                val confirmedCount = uiState.units.count { it.isConfirmed }
-                Text(
-                    text = "${uiState.units.size} unit(s) ($confirmedCount confirmed)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
+            }
 
-                uiState.units.forEach { unit ->
+            uiState.errorMessage?.let { error ->
+                item(key = "error") {
+                    GasLockInStatusBanner(
+                        message = error,
+                        tone = GasLockInBannerTone.ERROR,
+                        action = {
+                            OutlinedButton(
+                                onClick = viewModel::extractUnits,
+                                shape = CircleShape
+                            ) {
+                                Text("Retry Extraction")
+                            }
+                        }
+                    )
+                }
+            }
+
+            if (uiState.units.isEmpty() && !uiState.isExtracting) {
+                item(key = "empty") {
+                    GasLockInTintedCard(contentPadding = 18.dp) {
+                        Text(
+                            text = "No syllabus units yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Tap 'Extract from Files' above to scan your uploaded slides and past papers, or add units manually.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                items(
+                    items = uiState.units,
+                    key = { unit -> unit.id.takeIf { it != 0L } ?: unit.code.hashCode().toLong() }
+                ) { unit ->
                     UnitCardRow(
                         unit = unit,
                         onEdit = { editingUnit = unit },
@@ -218,35 +377,9 @@ fun UnitConfirmationScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Button(
-                onClick = viewModel::confirmAndSyncUnits,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                enabled = uiState.units.isNotEmpty() && !uiState.isExtracting && !uiState.isConfirming
-            ) {
-                Text(
-                    if (uiState.isConfirming) {
-                        "Confirming & Syncing..."
-                    } else {
-                        "Confirm Units & Sync to Firebase"
-                    }
-                )
+            item(key = "bottom_spacer") {
+                Spacer(modifier = Modifier.height(8.dp))
             }
-
-            OutlinedButton(
-                onClick = onContinueToDiagnostic,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                enabled = uiState.units.any { it.isConfirmed } && !uiState.isExtracting && !uiState.isConfirming
-            ) {
-                Text("Continue to Step 3: Diagnostic Test")
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
@@ -279,63 +412,59 @@ fun UnitConfirmationScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UnitCardRow(
     unit: UnitEntity,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+    val semantic = MaterialTheme.gasLockInColors
+    GasLockInCard(
+        shape = MaterialTheme.shapes.medium,
+        contentPadding = 14.dp
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        color = if (unit.isConfirmed) {
-                            MaterialTheme.colorScheme.primaryContainer
+                    GasLockInPillBadge(
+                        text = if (unit.isConfirmed) "${unit.code} • Confirmed" else unit.code,
+                        containerColor = if (unit.isConfirmed) {
+                            semantic.masteryContainer
                         } else {
-                            MaterialTheme.colorScheme.secondaryContainer
+                            semantic.reviewContainer
                         },
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(
-                            text = if (unit.isConfirmed) "${unit.code} • Confirmed" else unit.code,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                        contentColor = if (unit.isConfirmed) {
+                            semantic.onMasteryContainer
+                        } else {
+                            semantic.onReviewContainer
+                        },
+                        leadingIcon = if (unit.isConfirmed) Icons.Default.CheckCircle else null
+                    )
 
                     unit.pastPaperWeight?.let { weight ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = MaterialTheme.shapes.small
-                        ) {
-                            Text(
-                                text = "Past paper weight: $weight pts",
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        GasLockInPillBadge(
+                            text = "Past paper: $weight pts",
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.16f),
+                            contentColor = MaterialTheme.colorScheme.secondary
+                        )
                     }
                 }
 
                 Text(
                     text = unit.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Text(
@@ -357,7 +486,8 @@ private fun UnitCardRow(
                 IconButton(onClick = onEdit) {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit ${unit.name}"
+                        contentDescription = "Edit ${unit.name}",
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
                 IconButton(onClick = onDelete) {
@@ -387,12 +517,19 @@ private fun UnitEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        shape = MaterialTheme.shapes.large,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
+                    shape = MaterialTheme.shapes.small,
                     label = { Text("Unit / Topic name") },
                     singleLine = false,
                     maxLines = 3
@@ -400,6 +537,7 @@ private fun UnitEditorDialog(
                 OutlinedTextField(
                     value = source,
                     onValueChange = { source = it },
+                    shape = MaterialTheme.shapes.small,
                     label = { Text("Source (file & slides)") },
                     singleLine = true
                 )
@@ -408,6 +546,7 @@ private fun UnitEditorDialog(
                     onValueChange = { input ->
                         weightText = input.filter { it.isDigit() }
                     },
+                    shape = MaterialTheme.shapes.small,
                     label = { Text("Past-paper points (optional)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
@@ -415,11 +554,12 @@ private fun UnitEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = { onSave(name, source, weightText.toIntOrNull()) },
-                enabled = name.isNotBlank()
+                enabled = name.isNotBlank(),
+                shape = CircleShape
             ) {
-                Text("Save")
+                Text("Save", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {

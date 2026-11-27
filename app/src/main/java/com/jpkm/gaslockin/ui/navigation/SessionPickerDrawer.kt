@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.jpkm.gaslockin.data.SessionContractEntity
 import com.jpkm.gaslockin.data.SessionContractUtils
 import com.jpkm.gaslockin.data.SessionStatus
+import com.jpkm.gaslockin.ui.theme.ThemeMode
 import com.jpkm.gaslockin.ui.theme.gasLockInColors
 
 private data class DrawerRouteItem(
@@ -98,7 +99,9 @@ fun SessionPickerDrawerContent(
     onSelectStep: (AppStep) -> Unit,
     onOpenSession: (Long) -> Unit,
     onRefresh: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChange: (ThemeMode) -> Unit = {}
 ) {
     var showNewSessionTray by rememberSaveable { mutableStateOf(false) }
     var blockedPlannedNotice by rememberSaveable { mutableStateOf<String?>(null) }
@@ -359,6 +362,14 @@ fun SessionPickerDrawerContent(
 
             HorizontalDivider(color = MaterialTheme.gasLockInColors.cardBorder)
 
+            // In-app Light / Dark / System switcher
+            ThemeModeSelector(
+                selectedMode = themeMode,
+                onSelectMode = onThemeModeChange
+            )
+
+            HorizontalDivider(color = MaterialTheme.gasLockInColors.cardBorder)
+
             // Mandatory honesty disclosure footer
             Text(
                 text = "In-app session lock only — Back is disabled while active; Home & other apps stay available. AI assisted by Gemini via Firebase.",
@@ -366,6 +377,64 @@ fun SessionPickerDrawerContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun ThemeModeSelector(
+    selectedMode: ThemeMode,
+    onSelectMode: (ThemeMode) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "APPEARANCE",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.gasLockInColors.cardBorder)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                ThemeMode.entries.forEach { mode ->
+                    val isSelected = mode == selectedMode
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .clickable { onSelectMode(mode) },
+                        shape = CircleShape,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

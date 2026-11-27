@@ -4,12 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,6 +39,8 @@ import com.jpkm.gaslockin.ui.setup.CourseSetupViewModel
 import com.jpkm.gaslockin.ui.teaching.TeachingSessionScreen
 import com.jpkm.gaslockin.ui.teaching.TeachingSessionViewModel
 import com.jpkm.gaslockin.ui.theme.GasLockInTheme
+import com.jpkm.gaslockin.ui.theme.ThemeMode
+import com.jpkm.gaslockin.ui.theme.ThemePreferenceStore
 import com.jpkm.gaslockin.ui.units.UnitConfirmationScreen
 import com.jpkm.gaslockin.ui.units.UnitConfirmationViewModel
 import kotlinx.coroutines.launch
@@ -46,7 +50,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            GasLockInTheme {
+            var themeMode by remember { mutableStateOf(ThemePreferenceStore.load(applicationContext)) }
+            val useDarkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            GasLockInTheme(darkTheme = useDarkTheme) {
                 var currentStep by rememberSaveable { mutableStateOf(AppStep.COURSE_SETUP) }
                 var activeSessionId by rememberSaveable { mutableStateOf<Long?>(null) }
                 var retakeReturnStep by rememberSaveable { mutableStateOf(AppStep.FORCE_MODE_CONTRACT) }
@@ -93,6 +103,11 @@ class MainActivity : ComponentActivity() {
                             uiState = pickerUiState,
                             currentStep = currentStep,
                             activeSessionId = activeSessionId,
+                            themeMode = themeMode,
+                            onThemeModeChange = { nextMode ->
+                                themeMode = nextMode
+                                ThemePreferenceStore.save(applicationContext, nextMode)
+                            },
                             onSelectStep = { step ->
                                 currentStep = step
                                 scope.launch { drawerState.close() }
